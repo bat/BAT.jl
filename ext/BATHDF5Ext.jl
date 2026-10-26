@@ -242,9 +242,10 @@ _h5io_read_postprocess_samples(v::AbstractVector) = v
 
 function _h5io_read_postprocess_samples(v::TypedTables.Table)
     shp = _infer_vs_from_table(v)
+    # Copy by column, constructing wide named tuples for every sample is slow:
     flat = similar(unshaped(first(v), shp), totalndof(shp), length(v))
-    samples = shp.(VectorOfSimilarVectors(flat))
-    _h5io_copy_sample_columns!(samples, v)
+    _h5io_copy_sample_columns!(shp.(VectorOfSimilarVectors(flat)), v)
+    BAT.unflatbatch(shp, flat)
 end
 
 function _h5io_copy_sample_columns!(dest::ShapedAsNTArray, src::TypedTables.Table)
