@@ -674,7 +674,7 @@ function _flat_ntdistelem_to_stdmv(trg_d::StdMvDist, sd::Distribution, src_v_uns
 end
 
 function _flat_ntdistelem_to_stdmv(trg_d::StdMvDist, sd::ConstValueDist, src_v_unshaped::AbstractVector{<:Real}, src_acc::ValueAccessor)
-    Bool[]
+    @_adignore Bool[]
 end
 
 function dist_trafo_impl(trg_d::StdMvDist, src_d::ValueShapes.UnshapedNTD, src_v::AbstractVector{<:Real})
@@ -701,7 +701,7 @@ function _stdmv_to_flat_ntdistelem(td::Distribution, src_d::StdMvDist, src_v::Ab
 end
 
 function _stdmv_to_flat_ntdistelem(td::ConstValueDist, src_d::StdMvDist, src_v::AbstractVector{<:Real}, src_acc::ValueAccessor)
-    Bool[]
+    @_adignore Bool[]
 end
 
 function dist_trafo_impl(trg_d::ValueShapes.UnshapedNTD, src_d::StdMvDist, src_v::AbstractVector{<:Real})
