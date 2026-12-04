@@ -14,9 +14,9 @@ ValueShapes = "136a8f8c-c49b-4edb-8b98-f3d64d48be8f"
 
 [sources]
 BAT = {path = "../../.."}
-HeterogeneousComputing = {rev = "81c0392723ae2cdf4ae4a805dcc9d336752e9eff", url = "https://github.com/oschulz/HeterogeneousComputing.jl"}
+HeterogeneousComputing = {rev = "22939c0c25b1b9ebbc7b526d7fe231208c9e0156", url = "https://github.com/oschulz/HeterogeneousComputing.jl"}
 ImportanceSamplers = {rev = "2676bdb038424c375babdb57365ad959fa53cf8f", url = "https://github.com/JuliaBayes/ImportanceSamplers.jl"}
-MeasureBase = {rev = "31fddbe7e9a85c95aa9521a452331ef527f5907a", url = "https://github.com/JuliaMath/MeasureBase.jl"}
+MeasureBase = {rev = "9b8dfacd720ed0d68cbbd56606c99374b3c78758", url = "https://github.com/JuliaMath/MeasureBase.jl"}
 PureRNGs = {rev = "6480dd8d4675208e8242240b7df4a41e5417e787", url = "https://github.com/BJMCox/PureRNGs.jl"}
 ValueShapes = {rev = "572c6f28d55207528866a348dad0d8d121424a6c", url = "https://github.com/oschulz/ValueShapes.jl"}
 
