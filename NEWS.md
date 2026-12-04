@@ -1,6 +1,21 @@
 BAT.jl Release Notes
 ====================
 
+BAT.jl v5.3.0
+-------------
+
+### Changes
+
+* DistributionsAD is no longer a dependency. Priors with
+  `DistributionsAD.TuringDirichlet` components keep working when
+  DistributionsAD is loaded. Without it, environments can move on to
+  Distributions v0.25.136 and later.
+
+### Bug fixes
+
+* Fix Zygote gradients of transformed posteriors whose prior contains constant
+  parameters, which failed with recent ChainRules versions.
+
 BAT.jl v5.2.2
 -------------
 

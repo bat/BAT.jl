@@ -5,7 +5,7 @@ using Test
 
 using MeasureBase
 using ValueShapes, Distributions, ArraysOfArrays
-using ForwardDiff, Zygote, DistributionsAD
+using ForwardDiff, Zygote
 using InverseFunctions, ChangesOfVariables
 
 using BAT: transform_samples
