@@ -5,7 +5,7 @@ using Test
 
 using LinearAlgebra
 using ValueShapes, Distributions, ArraysOfArrays
-using ForwardDiff, Zygote, DistributionsAD
+using ForwardDiff, Zygote
 using InverseFunctions, ChangesOfVariables, DensityInterface
 using IntervalSets
 using MeasureBase
@@ -217,8 +217,6 @@ using StableRNGs: StableRNG
         @test Zygote.jacobian(BAT._exp_cumsum_log, xs)[1] ≈ ForwardDiff.jacobian(BAT._exp_cumsum_log, xs) ≈ ForwardDiff.jacobian(cumprod, xs)
 
         src_v = [0.6, 0.7, 0.8, 0.9]
-        f = inverse(BAT.DistributionTransform(Uniform, DistributionsAD.TuringDirichlet([3.0, 4.0, 5.0, 6.0, 7.0])))
-        @test isapprox(ForwardDiff.jacobian(f, src_v), Zygote.jacobian(f, src_v)[1], rtol = 10^-4)
         f = inverse(BAT.DistributionTransform(Uniform, Dirichlet([3.0, 4.0, 5.0, 6.0, 7.0])))
         @test isapprox(ForwardDiff.jacobian(f, src_v), Zygote.jacobian(f, src_v)[1], rtol = 10^-4)
         f = inverse(BAT.DistributionTransform(Normal, Dirichlet([3.0, 4.0, 5.0, 6.0, 7.0])))

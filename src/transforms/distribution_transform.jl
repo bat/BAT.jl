@@ -554,22 +554,9 @@ end
 
 
 eff_totalndof(d::Dirichlet) = length(d) - 1
-eff_totalndof(d::DistributionsAD.TuringDirichlet) = length(d) - 1
 
 std_dist_to(trg_d::Dirichlet) = StandardMvUniform(eff_totalndof(trg_d))
-std_dist_to(trg_d::DistributionsAD.TuringDirichlet) = StandardMvUniform(eff_totalndof(trg_d))
-
 std_dist_from(trg_d::Dirichlet) = StandardMvUniform(eff_totalndof(trg_d))
-std_dist_from(trg_d::DistributionsAD.TuringDirichlet) = StandardMvUniform(eff_totalndof(trg_d))
-
-
-function dist_trafo_impl(trg_d::Dirichlet, src_d::StandardMvUniform, src_v::AbstractVector{<:Real})
-    apply_dist_trafo(DistributionsAD.TuringDirichlet(trg_d.alpha), src_d, src_v)
-end
-
-function dist_trafo_impl(trg_d::StandardMvUniform, src_d::Dirichlet, src_v::AbstractVector{<:Real})
-    apply_dist_trafo(trg_d, DistributionsAD.TuringDirichlet(src_d.alpha), src_v)
-end
 
 function _dirichlet_beta_trafo(α::Real, β::Real, src_v::Real)
     R = float(promote_type(typeof(α), typeof(β), typeof(src_v)))
@@ -578,13 +565,16 @@ end
 
 _a_times_one_minus_b(a::Real, b::Real) = a * (1 - b)
 
-function dist_trafo_impl(trg_d::DistributionsAD.TuringDirichlet, src_d::StandardMvUniform, src_v::AbstractVector{<:Real})
+dist_trafo_impl(trg_d::Dirichlet, src_d::StandardMvUniform, src_v::AbstractVector{<:Real}) =
+    _dirichlet_from_stdmvuniform(trg_d.alpha, src_d, src_v)
+
+function _dirichlet_from_stdmvuniform(alpha::AbstractVector{<:Real}, src_d::StandardMvUniform, src_v::AbstractVector{<:Real})
     # See M. J. Betancourt, "Cruising The Simplex: Hamiltonian Monte Carlo and the Dirichlet Distribution",
     # https://arxiv.org/abs/1010.3436
 
-    @_adignore @argcheck length(trg_d) == length(src_d) + 1
-    αs = _dropfront(_rev_cumsum(trg_d.alpha))
-    βs = _dropback(trg_d.alpha)
+    @_adignore @argcheck length(alpha) == length(src_d) + 1
+    αs = _dropfront(_rev_cumsum(alpha))
+    βs = _dropback(alpha)
     beta_v = fwddiff(_dirichlet_beta_trafo).(αs, βs, src_v)
     beta_v_cp = _exp_cumsum_log(_pushfront(beta_v, 1))
     beta_v_ext = _pushback(beta_v, 0)
@@ -611,11 +601,14 @@ function _dirichlet_variate_to_beta_v(src_v::AbstractVector{<:Real})
     return beta_v
 end
 
+dist_trafo_impl(trg_d::StandardMvUniform, src_d::Dirichlet, src_v::AbstractVector{<:Real}) =
+    _dirichlet_to_stdmvuniform(src_d.alpha, trg_d, src_v)
+
 # ToDo: Make Zygote-compatible:
-function dist_trafo_impl(trg_d::StandardMvUniform, src_d::DistributionsAD.TuringDirichlet, src_v::AbstractVector{<:Real})
-    @_adignore @argcheck length(trg_d) == length(src_d) - 1
-    αs = _dropfront(_rev_cumsum(src_d.alpha))
-    βs = _dropback(src_d.alpha)
+function _dirichlet_to_stdmvuniform(alpha::AbstractVector{<:Real}, trg_d::StandardMvUniform, src_v::AbstractVector{<:Real})
+    @_adignore @argcheck length(trg_d) == length(alpha) - 1
+    αs = _dropfront(_rev_cumsum(alpha))
+    βs = _dropback(alpha)
     beta_v = _dirichlet_variate_to_beta_v(src_v)
     fwddiff(_inv_dirichlet_beta_trafo).(αs, βs, beta_v)
 end
