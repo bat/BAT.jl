@@ -67,6 +67,7 @@ ZygoteRules = "700de1a5-db45-46bc-99cf-38207098b444"
 
 [weakdeps]
 Cuba = "8a292aeb-7a57-582c-b821-06e4c11590b1"
+DistributionsAD = "ced4e74d-a319-5a8a-b0ac-84af2272839c"
 EllipticalSliceSampling = "cad2338a-1db2-11e9-3401-43bc07c9ede2"
 Folds = "41a02a25-b8f0-4f67-bc48-60067656b558"
 HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
@@ -83,6 +84,7 @@ UltraNest = "6822f173-b0be-4018-9ee2-28bf56348d09"
 
 [extensions]
 BATCubaExt = "Cuba"
+BATDistributionsADExt = "DistributionsAD"
 BATFoldsExt = ["Folds", "Transducers"]
 BATHDF5Ext = "HDF5"
 BATEllipticalSliceSamplingExt = "EllipticalSliceSampling"
@@ -112,6 +114,7 @@ Dates = "1"
 DensityInterface = "0.4"
 Distributed = "1"
 Distributions = "0.25.57"
+DistributionsAD = "0.6.39"
 DocStringExtensions = "0.8, 0.9"
 DoubleFloats = "1.1.25"
 ElasticArrays = "1.2.5"
