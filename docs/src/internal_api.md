@@ -110,7 +110,5 @@ BAT.supports_rand
 BAT.transform_function
 BAT.transform_samples
 BAT.transform_witness
-BAT.trunc_logpdf_ratio
-BAT.truncate_dist_hard
 BAT.unflatbatch
 ```
