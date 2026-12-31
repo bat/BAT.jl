@@ -23,6 +23,13 @@ const RealNum = Number
 @inline _lazy_ifelse(cond, f_true::F, f_false::G) where {F,G} = ifelse(cond, promote(f_true(), f_false())...)
 
 
+# Whether data on `cunit` needs code that runs on compute units other than
+# the host. Data that is independent of the compute unit, like static arrays,
+# doesn't:
+_is_device_unit(cunit::AbstractComputeUnit) = !is_host_unit(cunit)
+_is_device_unit(::ComputeUnitIndependent) = false
+
+
 struct CombinedCallback{N,Fs<:NTuple{N,Function}} <: Function
     fs::Fs
 end

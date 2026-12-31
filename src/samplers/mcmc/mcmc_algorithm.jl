@@ -639,6 +639,9 @@ function mcmc_iterate!!(
         end
     end
 
+    # Chains that buffer their output still hold some of it if the time ran out:
+    finish_output!!(output, mcmc_state, nonzero_weights)
+
     elapsed_time = time() - start_time
     @debug "Finished iteration over MCMC chain $(mcmc_state.chain_state.info.id), completed $(nsteps(mcmc_state.chain_state) - start_nsteps) steps and produced $(nsamples(mcmc_state.chain_state) - start_nsamples) samples in $(@sprintf "%.1f s" elapsed_time)."
 

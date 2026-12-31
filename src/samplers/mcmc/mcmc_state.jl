@@ -9,6 +9,7 @@
 State of a MCMC chain.
 """
 mutable struct MCMCChainState{
+    OUT, # DensitySampleVector on the host, see mcmc_device.jl for other compute units
     M<:AbstractMeasure,
     SR<:AbstractRNG,
     FT<:Function,
@@ -17,6 +18,7 @@ mutable struct MCMCChainState{
     SVX<:DensitySampleVector,
     SVZ<:DensitySampleVector,
     AV<:AbstractVector{Bool},
+    NS<:AbstractVector{Int64},
     CTX<:BATContext
 } <: MCMCIterator
     target::M
@@ -25,13 +27,13 @@ mutable struct MCMCChainState{
     weighting::WS
     current::@NamedTuple{x::SVX, z::SVZ}
     proposed::@NamedTuple{x::SVX, z::SVZ}
-    output::SVX
+    output::OUT
     accepted::AV
     walker_order::Vector{Int}
     info::MCMCChainStateInfo
     step_rngs::SR
     nattempts::Vector{Int64}
-    nsamples::Vector{Int64}
+    nsamples::NS
     stepno::Int64
     context::CTX
 end
@@ -80,7 +82,7 @@ function MCMCChainState(
         return _mcmc_chain_state(
             samplingalg, adapt(cunit, target_unevaluated), chainid,
             _device_batch(cunit, T, x_init), _device_batch(cunit, T, z_init), _device_transform(cunit, T, f),
-            convert(T, ladj_c), proposal, step_rngs, context
+            convert(T, ladj_c), proposal, _device_rng(cunit, step_rngs), context
         )
     end
 end
@@ -141,7 +143,7 @@ function _mcmc_chain_state(
 
     current = (x = current_x_init, z = current_z_init)
     proposed = (x = proposed_init, z = deepcopy(current_z_init))
-    output = deepcopy(current_x_init)
+    output = is_host_unit(get_compute_unit(context)) ? deepcopy(current_x_init) : _device_output_block(current_x_init)
     accepted = fill!(similar(logd_x_init, Bool), false)
     walker_order = sortperm(
         eachindex(sample_info_curr); by = i -> sample_info_curr[i].walkerid,
@@ -152,7 +154,7 @@ function _mcmc_chain_state(
 
     n_proposals = proposal isa MultiProposalState ? length(proposal.proposal_states) : 1
     nattempts = zeros(Int64, n_proposals)
-    nsamples::Vector{Int64} = zeros(n_proposals)
+    nsamples = fill!(allocate_array(get_compute_unit(context), Int64, n_proposals), 0)
 
     # The stored target is evaluated in the sampling hot loop, so it must be
     # a bare measure. Knowledge attached to the given target (samples,
@@ -368,7 +370,7 @@ end
     chain_state.proposed.z.logd .= logd_z_proposed
 
     log_accept_ratio = logd_z_proposed - logd_z_current + hastings_correction
-    p_accept = @. ifelse(isnan(log_accept_ratio), zero(log_accept_ratio), clamp(exp(log_accept_ratio), 0, 1))
+    p_accept = _acceptance_probability.(log_accept_ratio)
     accepted = _walker_uniforms(walker_draws) .< p_accept
 
     chain_state.accepted .= accepted
@@ -379,6 +381,11 @@ end
     )
     return chain_state, proposal, step_info
 end
+
+# A proposal is rejected if the ratio is NaN:
+_acceptance_probability(log_accept_ratio::Real) = ifelse(
+    isnan(log_accept_ratio), zero(log_accept_ratio), clamp(exp(log_accept_ratio), zero(log_accept_ratio), one(log_accept_ratio))
+)
 
 # Each step draws from one child of the chain's step stream root, identified
 # by cycle and step number, so the draws of a step depend on the chain's key
@@ -532,6 +539,11 @@ end
 function get_samples!(appendable, mcmc_state::MCMCState, nonzero_weights::Bool)::typeof(appendable)
     get_samples!(appendable, mcmc_state.chain_state, nonzero_weights)
 end
+
+
+# Host chains leave their output to `get_samples!` after each step, there is
+# nothing left to fetch when an iteration ends:
+finish_output!!(::Any, ::MCMCState, ::Bool) = nothing
 
 
 # TDOD: MD, make properly !!
