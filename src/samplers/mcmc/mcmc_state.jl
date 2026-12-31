@@ -80,7 +80,7 @@ function MCMCChainState(
         return _mcmc_chain_state(
             samplingalg, adapt(cunit, target_unevaluated), chainid,
             _device_batch(cunit, T, x_init), _device_batch(cunit, T, z_init), _device_transform(cunit, T, f),
-            ladj_c, proposal, step_rngs, context
+            convert(T, ladj_c), proposal, step_rngs, context
         )
     end
 end

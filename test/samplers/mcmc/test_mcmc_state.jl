@@ -58,17 +58,18 @@ GPUArraysCore.allowscalar(false)
 
     @testset "chain states on devices" begin
         n, k = 3, 4
-        target = batmeasure(MvNormal([0.5, -0.5, 1.0], [2.0 0.6 0.0; 0.6 1.0 0.3; 0.0 0.3 1.5]))
+        target = batmeasure(MvNormal(Float32[0.5, -0.5, 1.0], Float32[2.0 0.6 0.0; 0.6 1.0 0.3; 0.0 0.3 1.5]))
         x_init = nestedview(randn(Xoshiro(1), n, k))
         context = BATContext(precision = Float32, cunit = get_compute_unit(JLArray(Float32[0])))
         algorithm(; kwargs...) = TransformedMCMC(; pretransform = DoNotTransform(), nwalkers = k, kwargs...)
 
         # Walker positions, transform and density values live on the compute
-        # unit of the context, positions in its precision:
+        # unit of the context and have its precision, given a target with
+        # that precision:
         chain = BAT.MCMCState(algorithm(), target, 1, x_init, context).chain_state
         for samples in (chain.current.x, chain.current.z, chain.proposed.x, chain.proposed.z, chain.output)
             @test flatview(samples.v) isa JLArray{Float32,2}
-            @test samples.logd isa JLArray && samples.weight isa JLArray
+            @test samples.logd isa JLArray{Float32,1} && samples.weight isa JLArray
         end
         @test chain.accepted isa JLArray{Bool,1}
         @test chain.f_transform.A isa LowerTriangular{Float32,<:JLArray}
