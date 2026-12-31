@@ -80,13 +80,13 @@ approx_same(a::DensitySampleVector, b::DensitySampleVector) =
     @testset "chain states on devices" begin
         n, k = 3, 4
         target = batmeasure(MvNormal(Float32[0.5, -0.5, 1.0], Float32[2.0 0.6 0.0; 0.6 1.0 0.3; 0.0 0.3 1.5]))
-        x_init = nestedview(randn(Xoshiro(1), n, k))
+        x_init = nestedview(view(randn(Xoshiro(1), Float32, n, 2 * k), :, 1:k))
         context = BATContext(precision = Float32, cunit = device_cunit)
         algorithm(; kwargs...) = TransformedMCMC(; pretransform = DoNotTransform(), nwalkers = k, kwargs...)
 
         # Walker positions, transform and density values live on the compute
         # unit of the context and have its precision, given a target with
-        # that precision:
+        # that precision. Also if the initial positions are not a plain array:
         chain = BAT.MCMCState(algorithm(), target, 1, x_init, context).chain_state
         for samples in (chain.current.x, chain.current.z, chain.proposed.x, chain.proposed.z)
             @test flatview(samples.v) isa JLArray{Float32,2}

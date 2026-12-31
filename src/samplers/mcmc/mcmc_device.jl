@@ -31,9 +31,9 @@ function _device_mcmc_requires(supported::Bool, @nospecialize(component), requir
 end
 
 
-# An array on the compute unit, with real numbers of type `T`:
+# A dense array on the compute unit, with real numbers of type `T`:
 _cunit_array(cunit::AbstractComputeUnit, ::Type{T}, A::AbstractArray{<:Real}) where {T<:Real} =
-    adapt(cunit, convert(AbstractArray{T}, A))
+    adapt(cunit, convert(Array{T}, A))
 
 _device_batch(cunit::AbstractComputeUnit, ::Type{T}, X::AbstractVector{<:AbstractVector{<:Real}}) where {T<:Real} =
     nestedview(_cunit_array(cunit, T, flatview(VectorOfSimilarVectors(X))))
