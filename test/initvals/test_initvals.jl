@@ -6,6 +6,12 @@ using Test
 using LinearAlgebra, Random
 using Distributions, PDMats, StatsBase, ValueShapes, ArraysOfArrays, StructArrays
 using DensityInterface
+using JLArrays
+import GPUArraysCore
+using HeterogeneousComputing: get_compute_unit, rootrng
+
+# Operations on device arrays must not fall back to scalar indexing:
+GPUArraysCore.allowscalar(false)
 
 
 @testset "initvals" begin
@@ -44,5 +50,24 @@ using DensityInterface
         vs_nt = NamedTupleShape(ShapedAsNT, a = ScalarShape{Real}(), b = ArrayShape{Real}(2))
         x_nt = vs_nt(rand(3))
         @test BAT._maycopy_val(x_nt) === x_nt
+    end
+
+    @testset "contexts with other compute units" begin
+        # Initial values are drawn on the host, from the RNG of the context:
+        target = batmeasure(MvNormal([1.0, -1.0], [2.0 0.5; 0.5 1.0]))
+        samples = bat_sample(target, IIDSampling(nsamples = 100)).result
+        cunit = get_compute_unit(JLArray(Float32[0]))
+        for rng in (rootrng(5647), rootrng(cunit, 5647))
+            new_context() = BATContext(rng = deepcopy(rng), cunit = cunit)
+            for algorithm in (InitFromTarget(), InitFromIID(target), InitFromSamples(samples))
+                device_context = new_context()
+                x = bat_initval(target, algorithm, device_context).result
+                @test x isa Vector{Float64}
+                @test bat_initval(target, algorithm, device_context).result != x
+                @test bat_initval(target, algorithm, new_context()).result == x
+                @test flatview(bat_initval(target, 10, algorithm, device_context).result) isa Matrix{Float64}
+            end
+            @test bat_initval(convert(DensitySampleMeasure, samples), new_context()).result in samples.v
+        end
     end
 end

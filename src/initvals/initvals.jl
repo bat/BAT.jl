@@ -10,20 +10,29 @@ _maycopy_val(tpl::Tuple) = map(_maycopy_val, tpl)
 _maycopy_val(nt::NamedTuple) = map(_maycopy_val, nt)
 
 
+# Initial values are drawn on the host, algorithms that run on other compute
+# units move them there. The host RNG is seeded from the RNG of `context`:
+function _host_context(context::BATContext)
+    is_host_unit(get_compute_unit(context)) && return context
+    cunit = CPUnit()
+    return BATContext{get_precision(context)}(rootrng(cunit, get_rng(context)), cunit, get_adselector(context))
+end
+
+
 # Random variates from `src` with the variate shape of `target`, reshaped via
 # the flat layout where the shapes differ:
 function _rand_v_for_target(target::AbstractMeasure, src::AbstractMeasure, n::Integer, context::BATContext)
-    xs = samplesof(evalmeasure(batmeasure(src), IIDSampling(nsamples = n), context)).v
+    xs = samplesof(evalmeasure(batmeasure(src), IIDSampling(nsamples = n), _host_context(context))).v
     _batch_with_shape(xs, varshape(batmeasure(target)))
 end
 
 function _rand_v_for_target(target::AbstractMeasure, src::DensitySampleMeasure, n::Integer, context::BATContext)
-    idxs = _rand_subsample_idxs(get_gencontext(context), src, n)
+    idxs = _rand_subsample_idxs(get_gencontext(_host_context(context)), src, n)
     _batch_with_shape(samplesof(src).v[idxs], varshape(batmeasure(target)))
 end
 
 function _rand_v_for_target(target::AbstractMeasure, src::DensitySampleVector, n::Integer, context::BATContext)
-    xs = samplesof(evalmeasure(src, RandResampling(nsamples = n), context)).v
+    xs = samplesof(evalmeasure(src, RandResampling(nsamples = n), _host_context(context))).v
     _batch_with_shape(xs, varshape(batmeasure(target)))
 end
 
@@ -118,11 +127,11 @@ end
 
 
 function bat_initval_impl(target::DensitySampleMeasure, ::InitFromTarget, context::BATContext)
-    (result = _maycopy_val(rand(get_gencontext(context), target)),)
+    (result = _maycopy_val(rand(get_gencontext(_host_context(context)), target)),)
 end
 
 function bat_initval_impl(target::DensitySampleMeasure, n::Integer, ::InitFromTarget, context::BATContext)
-    (result = _maycopy_val(rand(get_gencontext(context), target^n)),)
+    (result = _maycopy_val(rand(get_gencontext(_host_context(context)), target^n)),)
 end
 
 
