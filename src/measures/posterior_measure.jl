@@ -230,4 +230,7 @@ function _unshaped_with(posterior::PosteriorMeasure, shp::AbstractValueShape)
 end
 
 
-(shape::AbstractValueShape)(density::PosteriorMeasure) = PosteriorMeasure(shape(density.likelihood), shape(density.prior))
+function (shape::AbstractValueShape)(posterior::PosteriorMeasure)
+    li, pr = getlikelihood(posterior), getprior(posterior)
+    PosteriorMeasure(_precompose_density(li, inverse(shape)), shape(pr))
+end

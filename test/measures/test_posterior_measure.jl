@@ -41,6 +41,16 @@ import ForwardDiff, Zygote
         @test logdensityof(BAT.getlikelihood(PosteriorMeasure(f_dval, prior)), q) ≈ logdensityof(jlike, reparam(q))
     end
 
+    @testset "variate shapes" begin
+        posterior = PosteriorMeasure(ℒ ∘ reparam, prior)
+        shp = varshape(posterior)
+        x = (m_offs = 0.3, s = 0.9)
+        @test varshape(unshaped(posterior)) == ArrayShape{Real}(2)
+        @test logdensityof(unshaped(posterior), unshaped(x, shp)) ≈ logdensityof(posterior, x)
+        @test varshape(shp(unshaped(posterior))) == shp
+        @test logdensityof(shp(unshaped(posterior)), x) ≈ logdensityof(posterior, x)
+    end
+
     @testset "likelihoods absorbed into property functions" begin
         # PropertyFunctions' function-chain fusion absorbs a following
         # likelihood into a property function. BATPropertyFunctionsExt
