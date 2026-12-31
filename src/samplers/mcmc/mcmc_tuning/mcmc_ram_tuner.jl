@@ -143,8 +143,12 @@ function _full_cholesky_update(L::LowerTriangular{<:Real}, U::AbstractMatrix{<:R
     V = L * U
     M = L * L' + (V .* w') * V'
     C = cholesky(Hermitian(M, :L); check = false)
-    return issuccess(C) ? oftype(L, C.L) : L
+    return _is_valid_factorization(C) ? oftype(L, C.L) : L
 end
+
+# LAPACK may report success for matrices with non-finite entries. They make
+# the diagonal of the factor non-finite:
+_is_valid_factorization(C::Cholesky) = issuccess(C) && all(isfinite, diag(C.factors))
 
 function mcmc_tune_trafo_post_step!!(
     f_transform::Function,
@@ -184,8 +188,10 @@ function mcmc_tune_trafo_post_step!!(
 
     mean_update_rate = η / 10 # heuristic
     # The mean over the walkers of (1 - α) * b + α * x_proposed, with
-    # α = mean_update_rate * p_accept:
-    new_b = oftype(b, b .+ (mean_update_rate / n_walkers) .* ((X_proposed .- b) * p_accept))
+    # α = mean_update_rate * p_accept. Rejected proposals don't contribute,
+    # wherever they are:
+    deviations = broadcast((p, x, b_i) -> ifelse(p > 0, x - b_i, zero(x - b_i)), p_accept', X_proposed, b)
+    new_b = oftype(b, b .+ (mean_update_rate / n_walkers) .* (deviations * p_accept))
 
     f_transform_new = MulAdd(Σ_L_new, new_b)
 

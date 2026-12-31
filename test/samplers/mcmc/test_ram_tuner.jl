@@ -53,6 +53,10 @@ using BAT: _rank_k_cholesky_update, _lowrankdowndate!
         u = [[1.0, 0.0], [1.0, 0.1]]
         w = [-0.9, -0.9]
         @test _rank_k_cholesky_update(L, stack(u), w) == L
+
+        # An update that is not finite keeps it as well, for several walkers:
+        U = [1.0 0.5; Inf 1.0]
+        @test _rank_k_cholesky_update(L, U, [0.1, 0.1]) == L
     end
 
     @testset "mean of walker updates" begin
@@ -196,6 +200,20 @@ using BAT: _rank_k_cholesky_update, _lowrankdowndate!
         f_tuned, M, b_ref = tuned_and_reference(4, (2,))
         @test f_tuned.A * f_tuned.A' ≈ M
         @test f_tuned.b ≈ b_ref
+
+        # Rejected proposals at non-finite positions leave the transform as
+        # it is:
+        algorithm = TransformedMCMC(
+            proposal = RandomWalk(proposaldist = Normal(0, 1e308)), pretransform = DoNotTransform(),
+            transform_tuning = RAMTuning(), nwalkers = 4,
+        )
+        v_init = BAT.bat_ensemble_initvals(target, InitFromTarget(), 4, context)
+        state = BAT.MCMCState(algorithm, target, 1, v_init, context)
+        f = state.chain_state.f_transform
+        for _ in 1:10
+            state = BAT.mcmc_step!!(state)
+        end
+        @test state.chain_state.f_transform.A ≈ f.A && state.chain_state.f_transform.b == f.b
     end
 
     @testset "tuning reaches the target acceptance" begin
