@@ -1,7 +1,7 @@
 # This file is a part of BAT.jl, licensed under the MIT License (MIT).
 
 using BAT
-using ArraysOfArrays, FillArrays, StructArrays
+using ArraysOfArrays, FillArrays, StructArrays, ValueShapes
 using IntervalSets
 using StatsBase
 using Test
