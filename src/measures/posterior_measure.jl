@@ -77,18 +77,30 @@ _posterior_logvals(likelihood, prior_logval::RealNum, x) = _posterior_logval(lik
 
 function _posterior_logvals(likelihood, prior_logvals::AbstractArray{<:RealNum}, X::AbstractArray{<:Number})
     vs = _variate_slices(X, Val(ndims(X) - ndims(prior_logvals)))
+    batch_likelihood, batch_vs = _likelihood_on_batch(get_compute_unit(X), likelihood, vs)
     # Array-of-views broadcast styles can force a host loop. Index those
     # views inside the broadcast selected by the density-value storage.
-    broadcast(_PosteriorLogvalAt(likelihood, vs), prior_logvals, LinearIndices(prior_logvals))
+    broadcast(_PosteriorLogvalAt(batch_likelihood, batch_vs), prior_logvals, LinearIndices(prior_logvals))
 end
 
 struct _PosteriorLogvalAt{L,V}
     likelihood::L
     variates::V
 end
-Adapt.adapt_structure(to, f::_PosteriorLogvalAt) = _PosteriorLogvalAt(_adapt_density(to, f.likelihood), Adapt.adapt(to, f.variates))
+function Adapt.adapt_structure(to, f::_PosteriorLogvalAt)
+    _PosteriorLogvalAt(_adapt_density(to, f.likelihood), Adapt.adapt(to, _batch_columns(f.variates)))
+end
 (f::_PosteriorLogvalAt)(prior_logval, i) =
-    _posterior_logval(f.likelihood, prior_logval, f.variates[i])
+    _posterior_logval(f.likelihood, prior_logval, _variate_at(f.variates, i))
+
+# StructArrays keep their element type when adapted, which no longer fits
+# array-valued columns on the kernel side of a compute unit. Their columns
+# take their place there:
+_batch_columns(vs) = vs
+_batch_columns(vs::StructArray) = map(_batch_columns, StructArrays.components(vs))
+
+_variate_at(vs::AbstractArray, i) = vs[i]
+_variate_at(columns::Union{Tuple,NamedTuple}, i) = map(column -> _variate_at(column, i), columns)
 
 _variate_slices(X::AbstractArray, ::Val{0}) = X
 _variate_slices(X::AbstractArray, n::Val) = sliced(X, n)

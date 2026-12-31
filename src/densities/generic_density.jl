@@ -103,6 +103,21 @@ _adapt_density(to, d) = Adapt.adapt(to, d)
 _adapt_density(to, d::DensityInterface.LogFuncDensity) = logfuncdensity(Adapt.adapt(to, logdensityof(d)))
 _adapt_density(to, d::DensityInterface.FuncDensity) = funcdensity(Adapt.adapt(to, densityof(d)))
 
+# The likelihood and the variates for an evaluation variate by variate. On
+# compute units other than the host a kernel does that, which can't run the
+# transport of a single variate in general. So the batch is transported as a
+# whole there, including variates at which the prior density is zero:
+_likelihood_on_batch(cunit, likelihood, vs) = likelihood, vs
+
+function _likelihood_on_batch(cunit, likelihood::FiniteVariateDensity, vs)
+    _is_device_unit(cunit) || return likelihood, vs
+    return FiniteVariateDensity(likelihood.likelihood, identity), _transport_batch(likelihood.f_to_variate, vs)
+end
+
+_transport_batch(::typeof(identity), vs) = vs
+_transport_batch(f, vs) = f.(vs)
+
+
 function DensityInterface.logdensityof(d::FiniteVariateDensity, v)
     x = d.f_to_variate(v)
     # The likelihood must not be evaluated at non-finite variates:

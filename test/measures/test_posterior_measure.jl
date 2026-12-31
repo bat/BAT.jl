@@ -128,6 +128,23 @@ GPUArraysCore.allowscalar(false)
         logd = BAT.checked_logdensities(adapt(cunit, m), nestedview(JLArray(Z)))
         @test logd isa JLArray
         @test Array(logd) ≈ BAT.checked_logdensities(m, nestedview(Z))
+
+        # The batch is transported as a whole there, also to variates with
+        # array-valued components. The likelihood is not evaluated where the
+        # prior density is zero:
+        prior_c = distprod(a = Normal(), c = Normal.([1.0, -1.0], 0.5))
+        likelihood_c = logfuncdensity(v -> isfinite(v.a) ? -abs2(v.a - v.c[1]) - abs2(v.c[2]) : error("non-finite variate"))
+        posterior_c = PosteriorMeasure(likelihood_c, prior_c)
+        m_c, _ = BAT.transform_and_unshape(NormalBased(), posterior_c, BATContext())
+        Z_c = randn(3, 8)
+        Z_c[1, 2] = Inf
+        logd_c = BAT.checked_logdensities(adapt(cunit, m_c), nestedview(JLArray(Z_c)))
+        @test logd_c isa JLArray && Array(logd_c)[2] == -Inf
+        @test Array(logd_c) ≈ BAT.checked_logdensities(m_c, nestedview(Z_c))
+
+        # The evaluation at the variates of a batch can be adapted repeatedly:
+        at_variate = BAT._PosteriorLogvalAt(likelihood_c, rand(prior_c^3))
+        @test adapt(Array, adapt(Array, at_variate))(0.5, 2) == at_variate(0.5, 2)
     end
 
     @testset "AD through measure construction" begin
