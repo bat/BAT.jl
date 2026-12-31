@@ -132,7 +132,11 @@ _batch_logdensities(target, X::AbstractVector) = map(logdensityof(target), X)
 
 function _check_density_logvals(target, X, logvals::AbstractVector{<:Real})
     any(_invalid_density_logval, logvals) || return logvals
-    return map((v, logval) -> _check_density_logval(target, v, logval), X, logvals)
+    cunit = get_compute_unit(logvals)
+    _is_device_unit(cunit) || return map((v, logval) -> _check_density_logval(target, v, logval), X, logvals)
+    # A batch on another compute unit costs a single synchronization as long
+    # as its values are valid. The host deals with the others:
+    return adapt(cunit, _check_density_logvals(target, adapt(Array, X), adapt(Array, logvals)))
 end
 
 function _check_density_logval(target, v, logval::RealNum)

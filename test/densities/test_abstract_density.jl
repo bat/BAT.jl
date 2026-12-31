@@ -8,6 +8,11 @@ using DensityInterface, ValueShapes
 using ArraysOfArrays, Distributions, PDMats, StatsBase
 using AutoDiffOperators
 import ForwardDiff, Zygote
+using JLArrays: JLArray
+import GPUArraysCore, MeasureBase
+
+# Operations on device arrays must not fall back to scalar indexing:
+GPUArraysCore.allowscalar(false)
 
 
 @testset "abstract_density" begin
@@ -49,5 +54,16 @@ import ForwardDiff, Zygote
         X = nestedview(randn(StableRNG(7), 2, 5))
         @test BAT.checked_logdensities(m, X) ≈ BAT.checked_logdensityof.(m, X)
         @test BAT.checked_logdensities(m, collect(X)) ≈ BAT.checked_logdensityof.(m, X)
+
+        # Batches on other compute units are checked in the same way and
+        # stay there:
+        logd = BAT.checked_logdensities(m, nestedview(JLArray(flatview(X))))
+        @test logd isa JLArray && Array(logd) ≈ BAT.checked_logdensities(m, X)
+        d_inf_at = PosteriorMeasure(logfuncdensity(x -> x[1] > 2 ? Inf : 0.0), MeasureBase.StdNormal()^2)
+        @test_throws BAT.EvalException BAT.checked_logdensities(d_inf_at, nestedview(JLArray([0.5 3.0; 0.1 0.2])))
+        X_nonfinite = nestedview(JLArray([0.5 Inf 0.1; 1.0 2.0 0.3]))
+        logd = BAT._check_density_logvals(d_nan, X_nonfinite, JLArray([0.5, NaN, -1.0]))
+        @test logd isa JLArray && Array(logd) == [0.5, -Inf, -1.0]
+        @test_throws BAT.EvalException BAT._check_density_logvals(d_nan, X_nonfinite, JLArray([0.5, -1.0, NaN]))
     end
 end

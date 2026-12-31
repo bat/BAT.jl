@@ -131,9 +131,11 @@ function mcmc_step!!(mcmc_state::MCMCState{<:_DeviceMCMCChainState})
 
     # Equal to f(z .+ E) with z = inverse(f)(X), without mapping X back to z:
     X_proposed .= X .+ _linear_part(f_transform, E)
-    proposed.x.logd .= checked_logdensities(target, proposed.x.v)
+    # Not checked in each step, see `_complete_output!`:
+    proposed.x.logd .= _batch_logdensities(target, proposed.x.v)
 
-    p_accept = _acceptance_probability.(proposed.x.logd .- current.x.logd)
+    # Rejects invalid density values:
+    p_accept = _acceptance_probability.(_zero_if_invalid.(proposed.x.logd) .- current.x.logd)
     accepted .= _walker_uniforms(walker_draws) .< p_accept
 
     chain_state.nattempts .+= length(accepted)
@@ -194,9 +196,12 @@ function _tune_device_transform!!(
     return MulAdd(LowerTriangular(L_new), b_new), @set tuner_state.nsteps = tuner_state.nsteps + 1
 end
 
+_zero_if_invalid(logval::Real) = ifelse(_invalid_density_logval(logval), log_zero_density(typeof(logval)), logval)
+
 # The transform of position differences:
 _linear_part(::typeof(identity), E::AbstractMatrix{<:Real}) = E
 _linear_part(f::MulAdd{<:LowerTriangular}, E::AbstractMatrix{<:Real}) = parent(f.A) * E
+
 
 
 # Ends the current output block, whose first `nsteps` columns contain the last
@@ -204,6 +209,13 @@ _linear_part(f::MulAdd{<:LowerTriangular}, E::AbstractMatrix{<:Real}) = parent(f
 # date along the way:
 function _complete_output!(chain_state::_DeviceMCMCChainState, nsteps::Integer)
     (; output, stepno) = chain_state
+
+    # The check that the steps left out. Invalid proposals are never accepted,
+    # so the block contains all of them:
+    V, logd = view(output.v, :, :, 1:output.ncols), vec(view(output.logd, :, 1:output.ncols))
+    checked_logd = _check_density_logvals(mcmc_target(chain_state), nestedview(reshape(V, size(V, 1), :)), logd)
+    checked_logd === logd || copyto!(logd, checked_logd)
+
     current_info, proposed_info = chain_state.current.x.info, chain_state.proposed.x.info
     proposal_idx = get_active_proposal_idx(chain_state.proposal)
 

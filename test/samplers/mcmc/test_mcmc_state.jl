@@ -4,12 +4,12 @@ using BAT
 using Test
 
 using Accessors, ArraysOfArrays, Distributions, LinearAlgebra, Random
-using DensityInterface: logdensityof
+using DensityInterface: logdensityof, logfuncdensity
 using JLArrays
 import GPUArraysCore
 using AffineMaps: MulAdd
 using StaticArrays: SMatrix
-using HeterogeneousComputing: get_compute_unit, get_gencontext, rootrng
+using HeterogeneousComputing: CPUnit, get_compute_unit, get_gencontext, rootrng
 import MeasureBase
 
 # Operations on device arrays must not fall back to scalar indexing:
@@ -206,6 +206,38 @@ approx_same(a::DensitySampleVector, b::DensitySampleVector) =
         end
         @test device_output_from_seed(1) == device_output_from_seed(1)
         @test device_output_from_seed(1) != device_output_from_seed(2)
+    end
+
+    @testset "invalid density values on devices" begin
+        x_init = nestedview(randn(Xoshiro(1), 3, 5) ./ 10)
+        iterate_chain(state) = (output = BAT._empty_chain_outputs(state); BAT.mcmc_iterate!!(output, state; max_nsteps = 50, nonzero_weights = false); output)
+
+        # Chains on devices throw the same exception as chains on the host,
+        # but not before the end of an output block:
+        for invalid_value in (Inf, NaN)
+            likelihood = logfuncdensity(x -> x[1] > 2 ? invalid_value : -x[1]^2 / 2)
+            target = PosteriorMeasure(likelihood, MeasureBase.StdNormal()^3)
+            for block_nsteps in (1, 20, nothing)
+                exceptions = map(host_and_device_states(target, x_init; block_nsteps)) do state
+                    try iterate_chain(state) catch err; err end
+                end
+                @test all(err -> err isa BAT.EvalException, exceptions)
+                @test exceptions[1].v ≈ exceptions[2].v && get_compute_unit(exceptions[2].v) isa CPUnit
+                @test exceptions[1].ret === exceptions[2].ret === invalid_value
+            end
+
+            algorithm = TransformedMCMC(pretransform = DoNotTransform(), nwalkers = 5)
+            x_invalid = nestedview(fill(3.0, 3, 5))
+            @test_throws BAT.EvalException BAT.MCMCState(algorithm, target, 1, x_invalid, BATContext(cunit = device_cunit))
+        end
+
+        # Densities that are NaN at non-finite variates are not an error:
+        proposal = RandomWalk(proposaldist = Normal(0, 1e308))
+        target = batmeasure(MvNormal(zeros(3), I(3)))
+        states = host_and_device_states(target, x_init; proposal, adaptive_transform = BAT.NoAdaptiveTransform())
+        outputs = map(iterate_chain, states)
+        @test any(samples -> any(x -> !all(isfinite, x), samples.v), outputs[2])
+        @test all(map(approx_same, outputs...))
     end
 
     @testset "RAM tuning on devices" begin
