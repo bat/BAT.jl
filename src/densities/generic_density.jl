@@ -91,7 +91,17 @@ struct FiniteVariateDensity{D,G} <: BATDensity
     likelihood::D
     f_to_variate::G
 end
-Adapt.@adapt_structure FiniteVariateDensity
+
+function Adapt.adapt_structure(to, d::FiniteVariateDensity)
+    FiniteVariateDensity(_adapt_density(to, d.likelihood), Adapt.adapt(to, d.f_to_variate))
+end
+
+# Adapt has no rules for the function densities of DensityInterface, so the
+# data their functions capture would stay where it is.
+# ToDo: Remove when DensityInterface provides Adapt rules.
+_adapt_density(to, d) = Adapt.adapt(to, d)
+_adapt_density(to, d::DensityInterface.LogFuncDensity) = logfuncdensity(Adapt.adapt(to, logdensityof(d)))
+_adapt_density(to, d::DensityInterface.FuncDensity) = funcdensity(Adapt.adapt(to, densityof(d)))
 
 function DensityInterface.logdensityof(d::FiniteVariateDensity, v)
     x = d.f_to_variate(v)

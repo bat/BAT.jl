@@ -86,7 +86,7 @@ struct _PosteriorLogvalAt{L,V}
     likelihood::L
     variates::V
 end
-Adapt.@adapt_structure _PosteriorLogvalAt
+Adapt.adapt_structure(to, f::_PosteriorLogvalAt) = _PosteriorLogvalAt(_adapt_density(to, f.likelihood), Adapt.adapt(to, f.variates))
 (f::_PosteriorLogvalAt)(prior_logval, i) =
     _posterior_logval(f.likelihood, prior_logval, f.variates[i])
 
@@ -158,7 +158,7 @@ struct PosteriorMeasure{L,P<:AbstractMeasure} <: AbstractPosteriorMeasure
 
     PosteriorMeasure{L,P}(likelihood, prior) where {L,P<:AbstractMeasure} = new{L,P}(likelihood, prior)
 end
-Adapt.@adapt_structure PosteriorMeasure
+Adapt.adapt_structure(to, m::PosteriorMeasure) = PosteriorMeasure(_adapt_density(to, m.likelihood), Adapt.adapt(to, m.prior))
 
 export PosteriorMeasure
 

@@ -4,9 +4,16 @@ using BAT
 using Test
 
 using ArraysOfArrays, DensityInterface, Distributions, FunctionChains, ValueShapes
+using Adapt: adapt
+using HeterogeneousComputing: get_compute_unit
+using JLArrays: JLArray
+import GPUArraysCore
 using PropertyFunctions: PropertyFunction, @pf
 using MeasureBase: WeightedMeasure, weightedmeasure, logdensities, insupportof
 import ForwardDiff, Zygote
+
+# Operations on device arrays must not fall back to scalar indexing:
+GPUArraysCore.allowscalar(false)
 
 @testset "posterior_measure" begin
     prior = distprod(m_offs = Uniform(-2, 2), s = Uniform(0.1, 2))
@@ -97,6 +104,20 @@ import ForwardDiff, Zygote
         # The likelihood must not be evaluated where the prior vanishes:
         ℒ_strict = logfuncdensity(p -> insupportof(mv_prior, p) ? logdensityof(ℒ_v, p) : error("outside of the prior's support"))
         @test logdensities(PosteriorMeasure(ℒ_strict, mv_prior), X) ≈ [logd_ref[1:2]; -Inf]
+    end
+
+    @testset "evaluation on a compute unit" begin
+        cunit = get_compute_unit(JLArray(Float64[0]))
+        obs = [0.9, 1.2, 1.4]
+        posterior = PosteriorMeasure(logfuncdensity(q -> sum(logpdf.(Normal(q.m_offs + 1.0, q.s), obs))), prior)
+        # The data that the likelihood function captures moves along:
+        @test logdensityof(BAT.getlikelihood(adapt(cunit, posterior))).obs isa JLArray
+
+        m, _ = BAT.transform_and_unshape(NormalBased(), posterior, BATContext())
+        Z = randn(2, 8)
+        logd = BAT.checked_logdensities(adapt(cunit, m), nestedview(JLArray(Z)))
+        @test logd isa JLArray
+        @test Array(logd) ≈ BAT.checked_logdensities(m, nestedview(Z))
     end
 
     @testset "AD through measure construction" begin
