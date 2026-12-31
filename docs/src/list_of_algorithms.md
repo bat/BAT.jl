@@ -25,6 +25,32 @@ BAT sampling algorithm type: [`TransformedMCMC`](@ref), MCMC algorithm subtype: 
 bat_sample(target, TransformedMCMC(proposal = RandomWalk(), nsteps = 10^5, nchains = 4))
 ```
 
+#### Sampling on GPUs (experimental)
+
+Chains with many walkers can run on a GPU. The compute unit of the `BATContext` selects the device,
+for example with CUDA:
+
+```julia
+using CUDA, MLDataDevices, HeterogeneousComputing, Random
+
+device = MLDataDevices.with_eltype(MLDataDevices.CUDADevice(), nothing)
+context = BATContext(precision = Float32, cunit = DeviceUnit(device), rng = Xoshiro(42))
+bat_sample(target, TransformedMCMC(proposal = RandomWalk(), nwalkers = 1000, nsteps = 10^4), context)
+```
+
+BAT generates the initial values on the host. All steps of the chains then run on the device, so the target
+and its data must support GPU execution. The samples are copied to the host in blocks of up to 256 steps and
+returned as host arrays. An invalid density value, like `NaN`, throws an exception at the end of such a block,
+not in the step in which it occurs.
+
+On devices, BAT supports [`RandomWalk`](@ref) proposals with normal or t-distributed innovations, with
+[`RAMTuning`](@ref) or [`NoMCMCTransformTuning`](@ref) and with [`RepetitionWeighting`](@ref). Other MCMC
+components throw an `ArgumentError`. Targets with structured or scalar variates can't be sampled with
+`pretransform = DoNotTransform()`.
+
+With `precision = Float32`, also use `Float32` for the parameters of the prior and the data of the likelihood.
+Density values may be calculated in `Float64` otherwise.
+
 
 ### Hamiltonian MC
 

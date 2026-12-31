@@ -16,6 +16,9 @@ optimal scaling of random walk Metropolis algorithms"
 BAT applies the same scale heuristically to its default Cauchy (`TDist(1)`)
 innovation.
 
+Chains can run on the compute unit of the [`BATContext`](@ref), e.g. a GPU, if
+`proposaldist` is a univariate normal or t-distribution.
+
 Constructors:
 
 * ```$(FUNCTIONNAME)(; fields...)```

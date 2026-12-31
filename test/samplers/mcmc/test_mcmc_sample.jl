@@ -3,11 +3,17 @@
 using BAT
 using Test
 
-using Distributed, Random
+using Distributed, LinearAlgebra, Logging, Random
 using ArraysOfArrays, Distributions, PDMats, StatsBase, StructArrays, ValueShapes
 using FillArrays: Fill
 using DensityInterface
+using HeterogeneousComputing: get_compute_unit, rootrng
 using Random123
+using JLArrays
+import GPUArraysCore
+
+# Operations on device arrays must not fall back to scalar indexing:
+GPUArraysCore.allowscalar(false)
 
 
 @testset "mcmc_sample" begin
@@ -79,6 +85,56 @@ using Random123
             rpt = sprint(show, MIME"text/plain"(), em)
             @test all(name -> occursin(name, rpt), ("b[2]", "d.x", "Fixed parameters", "MCMC chains"))
         end
+    end
+
+    @testset "sampling on devices" begin
+        device_context(seed; kwargs...) = BATContext(; rng = rootrng(seed), cunit = get_compute_unit(JLArray([0.0])), kwargs...)
+        algorithm(; kwargs...) = TransformedMCMC(;
+            nchains = 2, nsteps = 100, burnin = MCMCMultiCycleBurnin(nsteps_per_cycle = 200, nsteps_final = 20), kwargs...
+        )
+
+        # Half of the effective sample size, which is overestimated for short
+        # chains, see also `BAT.test_dist_samples`:
+        moment_tolerance(em) = 5 / sqrt(BAT.getess(em) / 2)
+
+        n = 8
+        A = randn(Xoshiro(5), n, n)
+        target = MvNormal(1.0:n, Symmetric(A * A' ./ n + I ./ 4))
+        em = evalmeasure(target, algorithm(nwalkers = 256), device_context(1))
+        samples, σ = samplesof(em), std(target)
+        @test flatview(samples.v) isa AbstractMatrix{Float64} && !(flatview(samples.v) isa JLArray)
+        @test sum(samples.weight) == 2 * 256 * 100
+        @test BAT.getess(em) > 1000
+        @test mean(samples) ./ σ ≈ mean(target) ./ σ norm = v -> maximum(abs, v) atol = moment_tolerance(em)
+        @test cov(samples) ./ (σ * σ') ≈ cor(target) norm = v -> maximum(abs, v) atol = sqrt(2) * moment_tolerance(em)
+
+        # The seed determines the samples:
+        short_run(seed) = samplesof(evalmeasure(target, algorithm(nwalkers = 8, nsteps = 10), device_context(seed)))
+        @test short_run(5) == short_run(5) != short_run(6)
+
+        # The samples of one run can provide the initial values of another:
+        em2 = evalmeasure(em, algorithm(nwalkers = 32, nsteps = 10), device_context(2))
+        @test sum(samplesof(em2).weight) == 2 * 32 * 10
+
+        # Posteriors, in single precision:
+        prior = distprod(a = Normal(0.0f0, 1.0f0), b = Exponential(1.0f0), c = Normal.([1.0f0, -1.0f0], 0.5f0))
+        posterior = PosteriorMeasure(logfuncdensity(v -> -abs2(v.a - 1) / 2), prior)
+        em = evalmeasure(posterior, algorithm(nwalkers = 64), device_context(3, precision = Float32))
+        samples = samplesof(em)
+        @test varshape(samples) == varshape(prior)
+        @test eltype(samples.logd) == Float32 && eltype(samples.v.a) == Float32
+        @test samples.logd[1:5] ≈ [logdensityof(posterior, samples.v[i]) for i in 1:5]
+        for (x, dist) in ((samples.v.a, Normal(0.5, sqrt(0.5))), (samples.v.b, Exponential()))
+            weights = FrequencyWeights(samples.weight)
+            @test mean(x, weights) ≈ mean(dist) atol = std(dist) * moment_tolerance(em)
+        end
+
+        # Single walkers with the default initialization:
+        single_walker = algorithm(nwalkers = 1, strict = false, burnin = MCMCMultiCycleBurnin(max_ncycles = 0))
+        samples = with_logger(NullLogger()) do
+            bat_sample(target, single_walker, device_context(4)).result
+        end
+        @test sum(samples.weight) == 2 * 100
     end
 
     @testset "convergence tests" begin
