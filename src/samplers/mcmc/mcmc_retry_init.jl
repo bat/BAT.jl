@@ -90,7 +90,7 @@ function mcmc_init!(
         for i in 1:nchains
             cs = mcmc_states[i].chain_state
             unviable_walkers = findall(
-                .!isfinite.(cs.current.x.logd) .|
+                .!isfinite.(adapt(Array, cs.current.x.logd)) .|
                 (isempty.(outputs[i]) .&& (sum.(getproperty.(outputs[i], :weight)) .< 1))
             )
 
@@ -105,9 +105,13 @@ function mcmc_init!(
                     new_context = set_rng(chain_context, _walker_rng(reroll_rng, cs.current.x.info[walker]))
                     bat_initval(target, initval_alg, new_context).result
                 end)
-                new_logd = BAT.checked_logdensities(mcmc_target(cs), new_v_init)
+                cunit = get_compute_unit(chain_context)
+                if !is_host_unit(cunit)
+                    new_v_init = _device_batch(cunit, get_precision(chain_context), new_v_init)
+                end
+                new_logd = checked_logdensities(mcmc_target(cs), new_v_init)
                 foreach(empty!, view(outputs[i], unviable_walkers))
-                cs.current.x.v[unviable_walkers] .= new_v_init
+                flatview(cs.current.x.v)[:, unviable_walkers] .= flatview(new_v_init)
                 cs.current.x.logd[unviable_walkers] .= new_logd
                 cs.current.x.weight[unviable_walkers] .= 0
                 # Bring the z-side representation back in sync with the

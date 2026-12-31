@@ -3,7 +3,14 @@
 using BAT
 using Test
 
-using Distributions, IntervalSets, Logging, Random123
+using ArraysOfArrays, Distributions, IntervalSets, Logging, Random123
+using DensityInterface: logfuncdensity
+using HeterogeneousComputing: get_compute_unit
+import GPUArraysCore, MeasureBase
+using JLArrays
+
+# Operations on device arrays must not fall back to scalar indexing:
+GPUArraysCore.allowscalar(false)
 
 
 mutable struct RetryInitFixture <: InitvalAlgorithm
@@ -45,6 +52,29 @@ end
 
     @test all(isfinite, result.logd)
     @test initval.calls == 2
+
+    @testset "rerolls walkers on devices" begin
+        # Only the first of the walkers starts outside of the support:
+        initval = RetryInitFixture(0)
+        target = PosteriorMeasure(logfuncdensity(x -> x[1] < 10 ? 0.0 : -Inf), MeasureBase.StdNormal()^1)
+        algorithm = TransformedMCMC(
+            proposal = RandomWalk(proposaldist = Normal(0, 1e-12)),
+            pretransform = DoNotTransform(),
+            init = MCMCRetryInit(max_init_tries = 2, nsteps_init = 1, initval_alg = initval),
+            nchains = 1,
+            nwalkers = 3,
+        )
+        context = BATContext(cunit = get_compute_unit(JLArray([0.0])))
+        (; mcmc_states, outputs) = with_logger(NullLogger()) do
+            BAT.mcmc_init!(algorithm, batmeasure(target), algorithm.init, BAT.nop_func, context)
+        end
+
+        @test initval.calls == 3 + 1
+        samples = only(mcmc_states).chain_state.current.x
+        @test samples.logd isa JLArray && all(isfinite, samples.logd)
+        @test Array(flatview(samples.v)) ≈ fill(0.5, 1, 3)
+        @test all(walker_samples -> all(v -> v ≈ [0.5], walker_samples.v), only(outputs))
+    end
 
     @testset "default for several walkers" begin
         # Chain pools are for chains with a single walker, they pass their
