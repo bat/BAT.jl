@@ -207,4 +207,49 @@ approx_same(a::DensitySampleVector, b::DensitySampleVector) =
         @test device_output_from_seed(1) == device_output_from_seed(1)
         @test device_output_from_seed(1) != device_output_from_seed(2)
     end
+
+    @testset "RAM tuning on devices" begin
+        target = batmeasure(MvNormal([0.5, -0.5, 1.0], [2.0 0.6 0.0; 0.6 1.0 0.3; 0.0 0.3 1.5]))
+        # Compares the factors including the zeros above the diagonal, which
+        # matrix products on devices rely on:
+        same_transform(f, g) = Array(parent(f.A)) ≈ Array(parent(g.A)) && Array(f.b) ≈ Array(g.b)
+        on_host(f) = MulAdd(LowerTriangular(Matrix(f.A)), f.b)
+
+        # Transform and samples follow those of a chain on the host:
+        for nwalkers in (1, 5)
+            host, device = host_and_device_states(target, nestedview(randn(Xoshiro(2), 3, nwalkers)))
+            f_init = on_host(host.chain_state.f_transform)
+            outputs = map(BAT._empty_chain_outputs, (host, device))
+            host, device = map((output, state) -> BAT.mcmc_iterate!!(output, state; max_nsteps = 100), outputs, (host, device))
+            @test all(map(approx_same, outputs...))
+            f_host, f_device = on_host(host.chain_state.f_transform), device.chain_state.f_transform
+            @test same_transform(f_host, f_device) && !same_transform(f_host, f_init)
+            @test approx_same(BAT.current_sample_z(host.chain_state), BAT.current_sample_z(device.chain_state))
+
+            # Tuning has ended after finalization:
+            device = BAT.mcmc_iterate!!(nothing, BAT.mcmc_tuning_finalize!!(device); max_nsteps = 5)
+            @test device.chain_state.f_transform === f_device
+        end
+
+        # Walkers with infinite innovations are ignored, like walkers that
+        # don't move:
+        _, device = host_and_device_states(target, nestedview(zeros(3, 4)))
+        (; chain_state, trafo_tuner_state) = device
+        tuned(f, E, X_proposed) = first(BAT._tune_device_transform!!(
+            f, trafo_tuner_state, chain_state.proposal, JLArray(E), JLArray(X_proposed), JLArray([0.6, 1.0, 0.0, 0.4])
+        ))
+        f, E = chain_state.f_transform, randn(Xoshiro(3), 3, 4)
+        E_zero, E_inf = copy(E), copy(E)
+        E_zero[:, 3] .= 0
+        E_inf[2, 3] = Inf
+        @test same_transform(tuned(f, E_zero, E_zero), tuned(f, E_inf, E_inf))
+        @test !same_transform(tuned(f, E_inf, E_inf), f)
+
+        # The factor depends on the directions of the innovations only, which
+        # may be tiny in single precision:
+        f32 = MulAdd(LowerTriangular(JLArray(Float32[1 0 0; 0.5 1 0; 0 0.3 1])), JLArray(zeros(Float32, 3)))
+        E32 = Float32.(E)
+        @test same_transform(tuned(f32, 1f-20 .* E32, E32), tuned(f32, E32, E32))
+        @test !same_transform(tuned(f32, E32, E32), f32)
+    end
 end

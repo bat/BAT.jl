@@ -165,6 +165,35 @@ _tune_device_transform!!(
     ::MCMCProposalState, ::AbstractMatrix, ::AbstractMatrix, ::AbstractVector
 ) = f_transform, tuner_state
 
+# The same update as the RAM tuning of chains on the host, always with a full
+# Cholesky decomposition. Walkers with infinite innovations are ignored, like
+# walkers that don't move:
+function _tune_device_transform!!(
+    f_transform::MulAdd{<:LowerTriangular}, tuner_state::RAMTrafoTunerState,
+    proposal::MCMCProposalState, E::AbstractMatrix{T}, X_proposed::AbstractMatrix{T}, p_accept::AbstractVector{<:Real}
+) where {T<:Real}
+    L, b = parent(f_transform.A), f_transform.b
+    n_dims, n_walkers = size(E)
+    η = min(1, n_dims * tuner_state.nsteps^(-tuner_state.tuning.gamma))
+    rate, target_acceptance = T(η / n_walkers), T(get_target_acceptance_ratio(proposal))
+
+    p = T.(p_accept)'
+    norm_E = sqrt.(sum(abs2, E; dims = 1))
+    usable = (norm_E .> 0) .& isfinite.(norm_E)
+    # With unit vectors the weights stay bounded, however small the
+    # innovations are:
+    V = L * ifelse.(usable, E ./ norm_E, zero(T))
+    weights = ifelse.(usable, rate .* (p .- target_acceptance), zero(T))
+    C = cholesky(Hermitian(L * L' .+ (V .* weights) * V', :L); check = false)
+    # The decomposition leaves undefined values above the diagonal:
+    L_new = _is_valid_factorization(C) ? tril!(parent(C.L)) : L
+
+    mean_update = sum(ifelse.(p .> 0, (X_proposed .- b) .* p, zero(T)); dims = 2)
+    b_new = b .+ (rate / 10) .* vec(mean_update)
+
+    return MulAdd(LowerTriangular(L_new), b_new), @set tuner_state.nsteps = tuner_state.nsteps + 1
+end
+
 # The transform of position differences:
 _linear_part(::typeof(identity), E::AbstractMatrix{<:Real}) = E
 _linear_part(f::MulAdd{<:LowerTriangular}, E::AbstractMatrix{<:Real}) = parent(f.A) * E
