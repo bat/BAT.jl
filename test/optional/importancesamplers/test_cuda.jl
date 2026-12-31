@@ -24,8 +24,7 @@ if CUDA.functional()
         bank = IS.ProposalBank([
             IS.SphericalGaussian(fill(x, 2), 1.0f0) for x in (-0.5f0, 0.5f0)
         ])
-        prior =
-            NamedTupleDist(rate = LogNormal(0.0f0, 0.5f0), fraction = Uniform(0.0f0, 1.0f0))
+        prior = distprod(rate = LogNormal(0.0f0, 0.5f0), fraction = Uniform(0.0f0, 1.0f0))
         target = PosteriorMeasure(logfuncdensity(x -> -x.rate - x.fraction), prior)
         samplers = (
             IS.ImportanceSampling(

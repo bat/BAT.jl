@@ -11,7 +11,7 @@ import ForwardDiff, Zygote
 
 @testset "HamiltonianMC" begin
     context = BATContext(rng = Philox4x((564, 8)), ad = ForwardDiff)
-    objective = NamedTupleDist(a = Normal(1, 1.5), b = MvNormal([-1.0, 2.0], [2.0 1.5; 1.5 3.0]))
+    objective = distprod(a = Normal(1, 1.5), b = MvNormal([-1.0, 2.0], [2.0 1.5; 1.5 3.0]))
 
     shaped_target = @inferred(batmeasure(objective))
     @test shaped_target isa MeasureBase.AbstractProductMeasure

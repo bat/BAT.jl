@@ -7,7 +7,9 @@
 
 Generate a product measure, with either NamedTuples or arrays as variates.
 
-Marginals that are not measure-like are taken to be constants, they become
+Marginals can be measures, distributions, intervals (taken as uniform
+distributions), named tuples of these and arrays of measures, distributions
+or intervals. All other values are taken to be constants, they become
 `MeasureBase.Dirac` marginals.
 """
 function distprod end
@@ -17,7 +19,6 @@ export distprod
 @inline distprod(;kwargs...) = distprod(values(kwargs))
 @inline distprod(Ds::AbstractArray) = productmeasure(map(_marginal_measure, Ds))
 
-# Marginals are specified like the marginals of a `ValueShapes.NamedTupleDist`:
 @inline _marginal_measure(m::Union{AbstractMeasure,Distribution,NamedTuple}) = batmeasure(m)
 @inline _marginal_measure(s::IntervalSets.AbstractInterval) = batmeasure(Uniform(minimum(s), maximum(s)))
 @inline _marginal_measure(ms::AbstractArray{<:Union{AbstractMeasure,Distribution,IntervalSets.AbstractInterval}}) = productmeasure(map(_marginal_measure, ms))
@@ -60,14 +61,15 @@ control the type of "flattening".
 function distbind end
 export distbind
 
-@noinline function distbind(f_k, dist::Distribution, f_c::Union{typeof(merge),typeof(vcat)})
+@noinline function distbind(f_k, dist::Union{AbstractMeasure,Distribution}, f_c::Union{typeof(merge),typeof(vcat)})
     Base.depwarn("`distbind(f_k, dist, f_c)` is deprecated, use `mbind(f_k, batmeasure(dist), f_c)` instead.", :distbind)
-    _check_distbind_args(dist, f_c)
-    mbind(ffcomp(batmeasure, f_k), batmeasure(dist), f_c)
+    μ = batmeasure(dist)
+    _check_distbind_args(varshape(μ), f_c)
+    mbind(ffcomp(batmeasure, f_k), μ, f_c)
 end
 
-_check_distbind_args(dist::Distribution, ::typeof(merge)) = @argcheck dist isa NamedTupleDist
-_check_distbind_args(dist::Distribution, ::typeof(vcat)) = @argcheck dist isa Union{UnivariateDistribution, MultivariateDistribution}
+_check_distbind_args(shp::AbstractValueShape, ::typeof(merge)) = @argcheck shp isa Union{NamedTupleShape,ConstValueShape{<:NamedTuple}}
+_check_distbind_args(shp::AbstractValueShape, ::typeof(vcat)) = @argcheck shp isa Union{ScalarShape,ArrayShape{<:Any,1},ConstValueShape{<:Union{Real,AbstractVector}}}
 
 
 # ToDo: Replace try/catch-on-MethodError in the fallbacks below with a

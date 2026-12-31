@@ -147,8 +147,8 @@ if Int == Int64
                 @test samples == samples2
 
                 # Nested shapes with ShapedAsNT value type are written as nested tables too:
-                prior_snt = NamedTupleDist(x = NamedTupleDist(ShapedAsNT, a = Uniform(0, 1), b = Normal()), e = Uniform(0, 1))
-                samples_snt = bat_sample(prior_snt, IIDSampling(nsamples = 20)).result
+                vs_snt = NamedTupleShape(x = NamedTupleShape(ShapedAsNT, a = ScalarShape{Real}(), b = ScalarShape{Real}()), e = ScalarShape{Real}())
+                samples_snt = DensitySampleVector(v = vs_snt.(nestedview(randn(3, 20))), logd = randn(20))
                 samples_snt2 = roundtrip(samples_snt, "nested_snt.hdf5")
                 @test unshaped.(samples_snt2).v == unshaped.(samples_snt).v
                 @test samples_snt2.v.x.a == samples_snt.v.x.a

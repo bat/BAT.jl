@@ -12,7 +12,7 @@ end
 
 
 function asindex(
-    x::Union{DensitySampleVector, NamedTupleDist, MarginalDist},
+    x::Union{DensitySampleVector, MarginalDist},
     key::Integer
 )
     return key

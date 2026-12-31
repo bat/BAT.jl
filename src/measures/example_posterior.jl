@@ -5,7 +5,7 @@ example_stable_rng() = StableRNGs.StableRNG(0x4cf83495c736cac2)
 
 
 function example_prior()
-    return NamedTupleDist(
+    return distprod(
         a = Exponential(),
         b = [4.2, 3.3],
         c = Normal(1, 3),
@@ -16,11 +16,11 @@ function example_prior()
 end
 
 function example_prior_with_dirichlet()
-    merge(example_prior(), (g = Dirichlet([1.2, 2.4, 3.6]),))
+    distprod(; marginals(example_prior())..., g = Dirichlet([1.2, 2.4, 3.6]))
 end
 
 
-function example_likelihood(prior::Distribution, rng::AbstractRNG)
+function example_likelihood(prior::Union{AbstractMeasure,Distribution}, rng::AbstractRNG)
     n = totalndof(varshape(prior))
     A = randn(rng, n, n)
     Σ = A * A'
@@ -32,7 +32,7 @@ function example_likelihood(prior::Distribution, rng::AbstractRNG)
 end
 
 
-function example_posterior(rng::AbstractRNG = example_stable_rng(), prior::Distribution = example_prior())
+function example_posterior(rng::AbstractRNG = example_stable_rng(), prior::Union{AbstractMeasure,Distribution} = example_prior())
     likelihood = example_likelihood(prior, rng)
     batmeasure(mintegrate(likelihood, batmeasure(prior)))
 end

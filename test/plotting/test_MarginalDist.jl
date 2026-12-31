@@ -10,7 +10,7 @@ using EmpiricalDistributions: UvBinnedDist, MvBinnedDist
 using BAT: MarginalDist, get_bin_centers, find_marginalmodes, asindex, bat_marginalize, calculate_levels
 
 @testset "MarginalDist" begin
-    prior = NamedTupleDist(
+    prior = distprod(
         θ = MvNormal(zeros(2), [1.0 0.5; 0.5 2.0]),
         ϕ = Normal(1, 0.2)
     )
@@ -20,8 +20,8 @@ using BAT: MarginalDist, get_bin_centers, find_marginalmodes, asindex, bat_margi
     unshaped_samples = BAT.unshaped.(shaped_samples)
 
     @testset "asindex" begin
-        @test asindex(prior, :θ) == [1, 2]
-        @test asindex(prior, :ϕ) == 3
+        @test asindex(varshape(prior), :θ) == [1, 2]
+        @test asindex(varshape(prior), :ϕ) == 3
 
         @test asindex(shaped_samples, :ϕ) == 3
         @test asindex(shaped_samples, 3) == 3

@@ -59,7 +59,7 @@ end
 
 #TODO: think about implementing parsing of already marginalized names for remarginalization
 function MarginalDist(
-    dist::NamedTupleDist,
+    dist::Union{AbstractMeasure,Distribution},
     vsel;
     bins = 200, #::Union{I, Vector{I}, Tuple{I}} where I<:Integer
     closed::Symbol = :left,

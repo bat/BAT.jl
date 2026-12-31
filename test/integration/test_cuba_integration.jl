@@ -17,14 +17,14 @@ using Distributions, ValueShapes
 
     uvprior = truncated(Normal(), -1, 3)
 
-    mvprior = NamedTupleDist(
+    mvprior = distprod(
         a = Beta(0.5, 0.5),
         b = truncated(Normal(), -1, 3),
         c = Beta(5, 1),
         e = Uniform(-4, 7)
     )
 
-    mvprior_simple = NamedTupleDist(
+    mvprior_simple = distprod(
         a = truncated(Normal(), -1, 3),
         b = truncated(Normal(), 1, 3),
     )

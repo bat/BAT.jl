@@ -92,9 +92,9 @@ Requires the [ImportanceSamplers](https://github.com/JuliaBayes/ImportanceSample
 The proposal below lives in BAT's default normal-transformed coordinates:
 
 ```julia
-using BAT, DensityInterface, Distributions, ImportanceSamplers, ValueShapes
+using BAT, DensityInterface, Distributions, ImportanceSamplers
 
-prior = NamedTupleDist(rate=Gamma(2, 0.5), fraction=Beta(2, 3))
+prior = distprod(rate=Gamma(2, 0.5), fraction=Beta(2, 3))
 posterior = PosteriorMeasure(logfuncdensity(θ -> -θ.rate * θ.fraction), prior)
 sampler = ImportanceSampling(SphericalGaussian(zeros(2), 1.5); nsamples=10_000)
 evaluated = evalmeasure(posterior, ImportanceSamplersSampling(; sampler))
@@ -117,7 +117,7 @@ using CUDA, MLDataDevices, HeterogeneousComputing, Random
 
 device = MLDataDevices.with_eltype(MLDataDevices.CUDADevice(), nothing)
 context = BATContext(cunit=DeviceUnit(device), rng=Xoshiro(42))
-prior = NamedTupleDist(rate=LogNormal(0f0, 0.5f0), fraction=Uniform(0f0, 1f0))
+prior = distprod(rate=LogNormal(0f0, 0.5f0), fraction=Uniform(0f0, 1f0))
 posterior = PosteriorMeasure(logfuncdensity(θ -> -θ.rate * θ.fraction), prior)
 sampler = ImportanceSampling(SphericalGaussian(zeros(Float32, 2), 1.5f0); nsamples=10_000)
 evaluated = evalmeasure(posterior, ImportanceSamplersSampling(; sampler), context)

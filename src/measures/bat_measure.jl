@@ -187,7 +187,6 @@ end
 
 has_uhc_support(::Distribution) = false
 has_uhc_support(d::Distribution{Univariate,Continuous}) = minimum(d) ≈ false && maximum(d) ≈ true
-has_uhc_support(d::ReshapedDist) = has_uhc_support(unshaped(d))
 
 """
     BAT.is_std_mvnormal(m)::Bool
@@ -229,6 +228,12 @@ end
 StatsBase.mode(m::MeasureBase.AbstractProductMeasure) = map(mode, marginals(m))
 StatsBase.mode(m::MeasureBase.Dirac) = MeasureBase.atomof(m)
 StatsBase.mode(m::WeightedMeasure) = mode(basemeasure(m))
+
+_has_defined_mode(::AbstractMeasure) = false
+_has_defined_mode(::MeasureBase.Dirac) = true
+_has_defined_mode(m::_DistMeasure) = !isnothing(maybe_modes(m))
+_has_defined_mode(m::MeasureBase.AbstractProductMeasure) = all(_has_defined_mode, marginals(m))
+_has_defined_mode(m::WeightedMeasure) = _has_defined_mode(basemeasure(m))
 
 
 show_value_shape(io::IO, vs::AbstractValueShape) = show(io, vs)

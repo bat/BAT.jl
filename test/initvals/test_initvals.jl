@@ -21,7 +21,7 @@ using DensityInterface
         v_u = BAT.bat_sample(du, BAT.IIDSampling(nsamples=1)).result
         @test BAT.bat_initval(du, BAT.InitFromSamples(v_u), context).result == first(v_u.v)
 
-        ds = batmeasure(NamedTupleDist(a = Normal(), b = Exponential(), c = Uniform(-1, 2)))
+        ds = distprod(a = Normal(), b = Exponential(), c = Uniform(-1, 2))
         @test @inferred(bat_default(bat_initval, Val(:algorithm), du)) == InitFromTarget()
         @test @inferred(bat_initval(ds, context)).result isa NamedTuple
         @test bat_initval(ds, context).optargs.algorithm == InitFromTarget()
@@ -32,7 +32,7 @@ using DensityInterface
         @test BAT.bat_initval(ds, BAT.InitFromSamples(v_s), context).result == first(v_s.v)
 
         # Initial values from IID sources are transformed along with the target:
-        src = batmeasure(NamedTupleDist(a = Exponential(5.0), b = [Exponential(5.0), Exponential(5.0)]))
+        src = distprod(a = Exponential(5.0), b = [Exponential(5.0), Exponential(5.0)])
         f = BAT.transport_to(BAT.StdNormal()^3, src)
         iid_alg = BAT.apply_trafo_to_init(f, InitFromIID(src))
         xs = bat_initval(BAT.StdNormal()^3, 1000, iid_alg, context).result

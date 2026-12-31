@@ -42,7 +42,7 @@ end
 end
 
 @testset "Shapes, Jacobians and target scale" begin
-    prior = NamedTupleDist(rate = Gamma(2, 0.5), fraction = Beta(2, 3))
+    prior = distprod(rate = Gamma(2, 0.5), fraction = Beta(2, 3))
     sampler = IS.ImportanceSampling(IS.SphericalGaussian(zeros(2), 1.0); nsamples = 64)
     algorithm = ImportanceSamplersSampling(; sampler, threaded = true)
     for shift in (0.0, 1000.0, -1000.0)
@@ -96,7 +96,7 @@ end
 end
 
 @testset "Mapped parameter precision and composed-map fallback" begin
-    prior = NamedTupleDist(rate = Gamma(2.0f0, 0.5f0), fraction = Beta(2.0f0, 3.0f0))
+    prior = distprod(rate = Gamma(2.0f0, 0.5f0), fraction = Beta(2.0f0, 3.0f0))
     target = PosteriorMeasure(logfuncdensity(x -> -abs2(x.rate)-abs2(x.fraction)), prior)
     sampler =
         IS.ImportanceSampling(IS.SphericalGaussian(zeros(Float32, 2), 1.0f0); nsamples = 64)
@@ -128,7 +128,7 @@ end
     @test length(samples) == 64 && all(x -> 0 < x < 1, samples.v)
     @test samples.logd ≈ logdensityof.(Ref(scalar), samples.v)
 
-    prior = NamedTupleDist(
+    prior = distprod(
         mat = reshape(MvNormal(zeros(4), Matrix{Float64}(I, 4, 4)), 2, 2),
         rate = Gamma(2, 0.5),
     )

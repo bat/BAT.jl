@@ -2,7 +2,7 @@
 
 function sample_and_verify(
     target::MeasureLike, samplingalg::AbstractSamplingAlgorithm,
-    ref_dist::Distribution = target, context::BATContext = get_batcontext();
+    ref_dist::Union{AbstractMeasure,Distribution} = target, context::BATContext = get_batcontext();
     max_retries::Integer = 1, essalg = nothing
 )
     measure = convert_for(bat_sample, target)

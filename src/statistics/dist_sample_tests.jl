@@ -22,7 +22,7 @@ end
 # plausible range of statistical fluctuations for a correct sampler. Real
 # sampler defects produce p-values many orders of magnitude smaller still.
 function test_dist_samples(
-    dist::Distribution, samples::DensitySampleVector,
+    dist::Union{AbstractMeasure,Distribution}, samples::DensitySampleVector,
     context::BATContext = get_batcontext();
     essalg = nothing,
     nsamples::Integer = floor(Int, _default_min_ess(samples, context, essalg)),
@@ -37,7 +37,7 @@ end
 
 """
     BAT.dist_samples_mean_zscores(
-        dist::Distribution, smpls::DensitySampleVector,
+        dist::Union{AbstractMeasure,Distribution}, smpls::DensitySampleVector,
         context::BATContext = get_batcontext()
     )
 
@@ -46,32 +46,34 @@ end
 Z-scores of the sample means of `smpls` against the true means of `dist`,
 based on Monte Carlo standard errors derived from the effective sample size.
 
-Requires `mean` and `var` to be defined for `unshaped(dist)`.
+Requires `mean` and `var` to be known for `batmeasure(dist)`. Does not
+support variates with constant components.
 """
 function dist_samples_mean_zscores(
-    dist::Distribution, smpls::DensitySampleVector,
+    dist::Union{AbstractMeasure,Distribution}, smpls::DensitySampleVector,
     context::BATContext = get_batcontext();
     essalg = nothing
 )
+    μ = unevaluated(batmeasure(dist))
+    shp = varshape(μ)
     ess = _default_min_ess(smpls, context, essalg)
-    udist = unshaped(dist)
-    mcse = sqrt.(var(udist) ./ ess)
-    return abs.(mean(unshaped.(smpls)) .- mean(udist)) ./ mcse
+    mcse = sqrt.(unshaped(var(μ), shp) ./ ess)
+    return abs.(mean(unshaped.(smpls)) .- unshaped(mean(μ), shp)) ./ mcse
 end
 
 
 function dist_sample_qualities(
-    dist::Distribution, smpls::DensitySampleVector,
+    dist::Union{AbstractMeasure,Distribution}, smpls::DensitySampleVector,
     context::BATContext = get_batcontext();
     essalg = nothing,
     nsamples::Integer = floor(Int, _default_min_ess(smpls, context, essalg)),
     ess::Integer = floor(Int, _default_min_ess(smpls, context, essalg) / 2)
 )
+    μ = unevaluated(batmeasure(dist))
     samples_v = samplesof(evalmeasure(smpls, SystematicResampling(nsamples = ess), context)).v
-    samples_dist_logpdfs = logpdf.(Ref(dist), samples_v)
-    ref_samples = samplesof(evalmeasure(batmeasure(dist), IIDSampling(nsamples = nsamples), context))
+    samples_dist_logpdfs = logdensities(μ, samples_v)
+    ref_samples = samplesof(evalmeasure(μ, IIDSampling(nsamples = nsamples), context))
     ref_dist_logpdfs = ref_samples.logd
-    samples_dist_logpdfs, ref_dist_logpdfs
 
     # KS and AD have trouble with large number of samples on 32-bit systems:
     #HypothesisTests.pvalue(HypothesisTests.ApproximateTwoSampleKSTest(samples_dist_logpdfs, ref_dist_logpdfs))

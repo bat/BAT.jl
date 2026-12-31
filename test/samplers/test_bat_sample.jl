@@ -23,6 +23,9 @@ using Random123
 
         samples = @inferred(bat_sample(dist, IIDSampling(nsamples = 10^5), context)).result
         @test maximum(BAT.dist_samples_mean_zscores(dist, samples, context)) < 5
+        let off_samples = bat_sample(MvNormal([10.4, 10.6], [2.0 1.2; 1.2 3.0]), IIDSampling(nsamples = 10^3), context).result
+            @test maximum(BAT.dist_samples_mean_zscores(EvaluatedMeasure(dist; empirical = off_samples), off_samples, context)) > 5
+        end
         @test isapprox(cov(samples.v), [2.0 1.2; 1.2 3.0]; rtol = 0.05)
         @test all(isequal(1), samples.weight)
 

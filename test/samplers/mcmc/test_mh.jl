@@ -11,7 +11,7 @@ using HypothesisTests: ApproximateOneSampleKSTest, pvalue
 
 @testset "RandomWalk" begin
     context = BATContext(rng = Philox4x((564, 38)))
-    objective = NamedTupleDist(a = Normal(1, 1.5), b = MvNormal([-1.0, 2.0], [2.0 1.5; 1.5 3.0]))
+    objective = distprod(a = Normal(1, 1.5), b = MvNormal([-1.0, 2.0], [2.0 1.5; 1.5 3.0]))
 
     shaped_target = @inferred(batmeasure(objective))
     @test shaped_target isa MeasureBase.AbstractProductMeasure
@@ -50,7 +50,7 @@ using HypothesisTests: ApproximateOneSampleKSTest, pvalue
         @test isapprox(length(samples), nsteps, atol = 20)
         @test sum(samples.weight) == nsteps
         @test isapprox(mean(samples), [1, -1, 2], atol = 0.2)
-        @test isapprox(cov(samples), cov(unshaped(objective)), atol = 0.3)
+        @test isapprox(cov(samples), cat(1.5^2, [2.0 1.5; 1.5 3.0]; dims = (1, 2)), atol = 0.3)
 
         chain_output = BAT._empty_chain_outputs(mcmc_state)
         mcmc_state = BAT.mcmc_iterate!!(chain_output, mcmc_state; max_nsteps = 10^3, nonzero_weights = true)

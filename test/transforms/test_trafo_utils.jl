@@ -136,10 +136,10 @@ using BAT: transform_samples
         @test nxs2 isa StructVector && nxs2.x.b isa StructVector
         @test nxs2 == nxs
 
-        snt_dist = NamedTupleDist(ShapedAsNT, x = (a = Uniform(0, 1),), e = Uniform(0, 1))
-        sxs = [rand(snt_dist) for _ in 1:3]
+        snt_vs = NamedTupleShape(ShapedAsNT, x = NamedTupleShape(a = ScalarShape{Real}()), e = ScalarShape{Real}())
+        sxs = [snt_vs(rand(2)) for _ in 1:3]
         @test sxs isa AbstractVector{<:ShapedAsNT}
-        @test transform_samples(Base.Fix2(unshaped, varshape(snt_dist)), sxs) == unshaped.(sxs)
+        @test transform_samples(Base.Fix2(unshaped, snt_vs), sxs) == unshaped.(sxs)
 
         # Union-typed fields of scalars and arrays:
         uxs = NamedTuple{(:a,),Tuple{Union{Float64,Vector{Float64}}}}[(a = 1.0,), (a = 2.0,)]

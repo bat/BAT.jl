@@ -10,7 +10,7 @@ import NestedSamplers
 
 @testset "test_ellipsoidal_nested_sampling" begin
     p = Uniform(-80,80)
-    prior = BAT.NamedTupleDist(a=[p,p,p])
+    prior = distprod(a=[p,p,p])
 
     dists = [
         MixtureModel(Normal, [(-50.0,2.5),(50.0,2.5)],[0.2,0.8]),
@@ -18,7 +18,7 @@ import NestedSamplers
         MixtureModel(Normal, [(-40.0,5.0),(10.0,1.0)],[0.5,0.5])
     ]
 
-    dist = NamedTupleDist(a = product_distribution(dists))
+    dist = distprod(a = product_distribution(dists))
 
     likelihood = logfuncdensity(logdensityof(dist))
 
@@ -34,7 +34,7 @@ import NestedSamplers
     @test logdensityof(posterior).(smpls.v) ≈ smpls.logd
 
     em = r.evaluated
-    logz_expected = -log(prod(maximum.(prior.a.v) .- minimum.(prior.a.v)))
+    logz_expected = -3 * log(maximum(p) - minimum(p))
     logintegral = log(massof(em))
     @test isapprox(logintegral.val, logz_expected, atol = 100 * logintegral.err)
 

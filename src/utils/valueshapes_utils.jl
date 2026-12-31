@@ -71,12 +71,9 @@ function asindex(vs::NamedTupleShape, name::Union{Symbol,Expr})
     return length(idxs) == 1 ? only(idxs) : idxs
 end
 
-asindex(ntd::NamedTupleDist, name::Union{Expr,Symbol}) = asindex(varshape(ntd), name)
-
 
 # Name of the free parameter with the given flat index:
 getstring(vs::NamedTupleShape, idx::Integer) = all_active_names(vs)[idx]
-getstring(prior::NamedTupleDist, idx::Integer) = getstring(varshape(prior), idx)
 
 
 # Names of the free parameters in flat order, elements of multivariate
