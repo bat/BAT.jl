@@ -150,7 +150,7 @@ batmeasure(m::DensityMeasure) = PosteriorMeasure(m)
 Check whether a measure-like object `m` supports `rand`.
 """
 @inline supports_rand(::AbstractMeasure) = true
-@inline supports_rand(m::WeightedMeasure) = supports_rand(m.base)
+@inline supports_rand(m::WeightedMeasure) = supports_rand(basemeasure(m))
 @inline supports_rand(m::PushforwardMeasure) = !(gettransform(m) isa NoInverse) && supports_rand(m.origin)
 
 
@@ -164,9 +164,9 @@ Is the support of measure `m` limited to the unit hypercube?
 has_uhc_support(::AbstractMeasure) = false
 has_uhc_support(::StdUniform) = true
 has_uhc_support(m::PowerMeasure) = has_uhc_support(_pwr_base(m))
-has_uhc_support(m::WeightedMeasure) = has_uhc_support(m.base)
+has_uhc_support(m::WeightedMeasure) = has_uhc_support(basemeasure(m))
 has_uhc_support(m::MeasureBase.AbstractProductMeasure) = all(has_uhc_support, marginals(m))
-has_uhc_support(m::AsMeasure) = has_uhc_support(m.obj)
+has_uhc_support(m::AsMeasure{<:Distribution}) = has_uhc_support(convert(Distribution, m))
 
 # A pushforward lives where its transformation maps to. Transformations
 # that only change the variate shape pass the question on (`missing`), so
@@ -198,7 +198,7 @@ Is `m` a standard multivariate normal measure?
 """
 is_std_mvnormal(::AbstractMeasure) = false
 is_std_mvnormal(m::PowerMeasure) = _pwr_base(m) isa StdNormal && length(_pwr_size(m)) == 1
-is_std_mvnormal(m::AsMeasure) = is_std_mvnormal(m.obj)
+is_std_mvnormal(m::AsMeasure{<:Distribution}) = is_std_mvnormal(convert(Distribution, m))
 
 is_std_mvnormal(::Distribution) = false
 is_std_mvnormal(d::MvNormal) = mean(d) ≈ Zeros(length(d)) && cov(d) ≈ I(length(d))
@@ -210,14 +210,14 @@ is_std_mvnormal(d::MvNormal) = mean(d) ≈ Zeros(length(d)) && cov(d) ≈ I(leng
 
 const _DistMeasure = AsMeasure{<:Distribution}
 
-Statistics.median(m::AsMeasure{<:UnivariateDistribution}) = median(m.obj)
-StatsBase.mode(m::_DistMeasure) = mode(m.obj)
+Statistics.median(m::AsMeasure{<:UnivariateDistribution}) = median(convert(Distribution, m))
+StatsBase.mode(m::_DistMeasure) = mode(convert(Distribution, m))
 
 # Not every distribution has a well-defined mode, failures across
 # Distributions.jl surface as varied error types:
 function maybe_modes(m::_DistMeasure)
     try
-        [mode(m.obj)]
+        [mode(convert(Distribution, m))]
     catch
         nothing
     end
@@ -228,7 +228,7 @@ end
 
 StatsBase.mode(m::MeasureBase.AbstractProductMeasure) = map(mode, marginals(m))
 StatsBase.mode(m::MeasureBase.Dirac) = MeasureBase.atomof(m)
-StatsBase.mode(m::WeightedMeasure) = mode(m.base)
+StatsBase.mode(m::WeightedMeasure) = mode(basemeasure(m))
 
 
 show_value_shape(io::IO, vs::AbstractValueShape) = show(io, vs)

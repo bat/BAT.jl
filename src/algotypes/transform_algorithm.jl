@@ -162,7 +162,7 @@ _get_deep_prior_for_trafo(m::AbstractPosteriorMeasure) = _get_deep_prior_for_tra
 _get_deep_prior_for_trafo(em::EvaluatedMeasure) = _get_deep_prior_for_trafo(unevaluated(em))
 _get_deep_prior_for_trafo(p::BispacedMeasure) = _get_deep_prior_for_trafo(p.main)
 # The implied transformation is invariant under reweighting:
-_get_deep_prior_for_trafo(m::WeightedMeasure) = _get_deep_prior_for_trafo(m.base)
+_get_deep_prior_for_trafo(m::WeightedMeasure) = _get_deep_prior_for_trafo(basemeasure(m))
 
 
 """
@@ -192,7 +192,7 @@ function transform_function(intent::Union{UniformBased,NormalBased}, m::Pushforw
     ffcomp(transform_function(intent, m.origin), inverse(gettransform(m)))
 end
 
-transform_function(intent::Union{UniformBased,NormalBased}, m::WeightedMeasure) = transform_function(intent, m.base)
+transform_function(intent::Union{UniformBased,NormalBased}, m::WeightedMeasure) = transform_function(intent, basemeasure(m))
 
 
 function bat_transform_impl(intent::Union{UniformBased,NormalBased}, m::AbstractMeasure, algorithm::FullMeasureTransform, context::BATContext)
@@ -234,7 +234,7 @@ end
 # The implied transformation is invariant under reweighting, and the weight
 # must be preserved by prior substitution:
 function bat_transform_impl(intent::Union{UniformBased,NormalBased}, m::WeightedMeasure, algorithm::PriorSubstitution, context::BATContext)
-    tr = bat_transform_impl(intent, m.base, algorithm, context)
+    tr = bat_transform_impl(intent, basemeasure(m), algorithm, context)
     (result = _bat_weightedmeasure(m.logweight, tr.result), f_transform = tr.f_transform)
 end
 

@@ -103,7 +103,7 @@ function _full_random_walk_proposal(m::AbstractMeasure, n_dims::Integer)
 end
 
 function _full_random_walk_proposal(m::AsMeasure{<:Distribution}, n_dims::Integer)
-    return _full_random_walk_proposal(m.obj, n_dims)
+    return _full_random_walk_proposal(convert(Distribution, m), n_dims)
 end
 
 # A user-supplied full multivariate innovation distribution would need a

@@ -208,7 +208,7 @@ function PosteriorMeasure(
 end
 
 
-PosteriorMeasure(μ::DensityMeasure) = PosteriorMeasure(μ.f, μ.base)
+PosteriorMeasure(μ::DensityMeasure) = PosteriorMeasure(μ.f, basemeasure(μ))
 
 
 getlikelihood(posterior::PosteriorMeasure) = posterior.likelihood

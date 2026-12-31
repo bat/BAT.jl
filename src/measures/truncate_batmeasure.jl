@@ -38,7 +38,7 @@ function truncate_batmeasure(m::MeasureBase.Dirac, bounds::AbstractArray{<:Inter
 end
 
 function truncate_batmeasure(m::WeightedMeasure, bounds::AbstractArray{<:Interval})
-    weightedmeasure(m.logweight, truncate_batmeasure(m.base, bounds))
+    weightedmeasure(m.logweight, truncate_batmeasure(basemeasure(m), bounds))
 end
 
 function truncate_batmeasure(m::MeasureBase.AbstractProductMeasure, bounds::AbstractArray{<:Interval})
@@ -61,7 +61,7 @@ end
 # A multivariate normal distribution with diagonal covariance is a product
 # of normal distributions:
 function truncate_batmeasure(m::AsMeasure{<:DiagNormal}, bounds::AbstractArray{<:Interval})
-    marginal_dists = Normal.(mean(m.obj), sqrt.(var(m.obj)))
+    marginal_dists = Normal.(mean(m), sqrt.(var(m)))
     truncate_batmeasure(productmeasure(map(asmeasure, marginal_dists)), bounds)
 end
 
