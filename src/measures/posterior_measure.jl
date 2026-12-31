@@ -73,9 +73,9 @@ function MeasureBase.batched_logdensityof_impl(density::AbstractPosteriorMeasure
     _posterior_logvals(getlikelihood(density), logdensities(getprior(density), X), X)
 end
 
-_posterior_logvals(likelihood, prior_logval::Real, x) = _posterior_logval(likelihood, prior_logval, x)
+_posterior_logvals(likelihood, prior_logval::RealNum, x) = _posterior_logval(likelihood, prior_logval, x)
 
-function _posterior_logvals(likelihood, prior_logvals::AbstractArray{<:Real}, X::AbstractArray{<:Number})
+function _posterior_logvals(likelihood, prior_logvals::AbstractArray{<:RealNum}, X::AbstractArray{<:Number})
     vs = _variate_slices(X, Val(ndims(X) - ndims(prior_logvals)))
     # Array-of-views broadcast styles can force a host loop. Index those
     # views inside the broadcast selected by the density-value storage.
@@ -93,42 +93,27 @@ Adapt.adapt_structure(to, f::_PosteriorLogvalAt) = _PosteriorLogvalAt(_adapt_den
 _variate_slices(X::AbstractArray, ::Val{0}) = X
 _variate_slices(X::AbstractArray, n::Val) = sliced(X, n)
 
-function _posterior_logval(likelihood, raw_prior_logval::Real, v)
+_posterior_logval(likelihood, raw_prior_logval::RealNum, v) =
+    _posterior_logval(logdensityof, likelihood, raw_prior_logval, v)
+
+function _posterior_logval(f_logdensityof::F, likelihood, raw_prior_logval::RealNum, v) where {F}
     T = typeof(raw_prior_logval)
     U = density_valtype(likelihood, v)
     R = promote_type(T, U)
 
     prior_logval = convert_density_value(R, raw_prior_logval)
 
-    if !is_log_zero(prior_logval, R)
-        likelihood_logval = logdensityof(likelihood, v)
-        convert_density_value(R, likelihood_logval + prior_logval)
-    else
-        convert_density_value(R, log_zero_density(T))
-    end
+    return _lazy_ifelse(
+        is_log_zero(prior_logval, R),
+        () -> convert_density_value(R, log_zero_density(T)),
+        () -> convert_density_value(R, f_logdensityof(likelihood, v) + prior_logval)
+    )
 end
 
 
 function checked_logdensityof(density::AbstractPosteriorMeasure, v::Any)
-    likelihood, prior = getlikelihood(density), getprior(density)
-
-    raw_prior_logval = checked_logdensityof(prior, v)
-
-    T = typeof(raw_prior_logval)
-    U = density_valtype(likelihood, v)
-    R = promote_type(T, U)
-
-    prior_logval = convert_density_value(R, raw_prior_logval)
-
-    # Don't evaluate likelihood if prior probability is zero. Prevents
-    # failures when algorithms try to explore parameter space outside of
-    # definition of likelihood (as long as prior is chosen correctly).
-    if !is_log_zero(prior_logval, R)
-        likelihood_logval = checked_logdensityof(getlikelihood(density), v)
-        convert_density_value(R, likelihood_logval + prior_logval)
-    else
-        convert_density_value(R, log_zero_density(T))
-    end
+    prior_logval = checked_logdensityof(getprior(density), v)
+    return _posterior_logval(checked_logdensityof, getlikelihood(density), prior_logval, v)
 end
 
 

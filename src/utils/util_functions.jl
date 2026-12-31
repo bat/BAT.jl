@@ -4,6 +4,25 @@
 @inline nop_func(x...) = nothing
 
 
+"""
+    const BAT.RealNum = Number
+
+*BAT-internal, not part of stable public API.*
+
+Stands for `Real` in the signatures of code that also has to accept numbers
+that represent real numbers without being subtypes of `Real`, like the
+numbers of traced code.
+"""
+const RealNum = Number
+
+
+# `cond ? f_true() : f_false()` for a plain `Bool`, so the value that is not
+# selected is never computed. Other conditions (in traced code) can only
+# select between both values:
+@inline _lazy_ifelse(cond::Bool, f_true::F, f_false::G) where {F,G} = cond ? f_true() : f_false()
+@inline _lazy_ifelse(cond, f_true::F, f_false::G) where {F,G} = ifelse(cond, promote(f_true(), f_false())...)
+
+
 struct CombinedCallback{N,Fs<:NTuple{N,Function}} <: Function
     fs::Fs
 end

@@ -7,7 +7,7 @@ using LinearAlgebra, Random, StableRNGs
 using DensityInterface, ValueShapes
 using ArraysOfArrays, Distributions, PDMats, StatsBase
 using AutoDiffOperators
-import Zygote
+import ForwardDiff, Zygote
 
 
 @testset "abstract_density" begin
@@ -29,6 +29,11 @@ import Zygote
         @test_throws BAT.EvalException BAT.checked_logdensityof(d_nan, [0.5, 1.0])
         @test_throws BAT.EvalException BAT.checked_logdensityof(d_inf, [Inf, 1.0])
         @test_throws BAT.EvalException BAT.checked_logdensityof(d_inf, [0.5, 1.0])
+
+        # The error message shows dual numbers by their values:
+        v_dual = (a = Real[ForwardDiff.Dual(0.5, 1.0)], b = 2)
+        msg = sprint(showerror, BAT.EvalException(logdensityof, d_nan, v_dual, NaN))
+        @test occursin("(a = [0.5], b = 2)", msg)
     end
 
     @testset "checked_logdensities" begin

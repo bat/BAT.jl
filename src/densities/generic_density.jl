@@ -105,13 +105,12 @@ _adapt_density(to, d::DensityInterface.FuncDensity) = funcdensity(Adapt.adapt(to
 
 function DensityInterface.logdensityof(d::FiniteVariateDensity, v)
     x = d.f_to_variate(v)
-    # The likelihood must not be evaluated at non-finite variates, so this
-    # is a branch and not an `ifelse`:
-    if _nonfinite_variate(x)
-        return log_zero_density(realnumtype(typeof(x)))
-    else
-        return logdensityof(d.likelihood, x)
-    end
+    # The likelihood must not be evaluated at non-finite variates:
+    return _lazy_ifelse(
+        _nonfinite_variate(x),
+        () -> log_zero_density(realnumtype(typeof(x))),
+        () -> logdensityof(d.likelihood, x)
+    )
 end
 
 # The likelihood stays in the variate space, only the map into that space

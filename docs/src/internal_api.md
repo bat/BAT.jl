@@ -61,6 +61,7 @@ BAT.OnlineMvMean
 BAT.OnlineUvMean
 BAT.OnlineUvVar
 BAT.PriorApproxTransformInit
+BAT.RealNum
 BAT.SampleTransformation
 BAT.StanLikeTuning
 BAT.StatisticalWhitening

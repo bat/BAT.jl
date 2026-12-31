@@ -106,6 +106,16 @@ GPUArraysCore.allowscalar(false)
         @test logdensities(PosteriorMeasure(ℒ_strict, mv_prior), X) ≈ [logd_ref[1:2]; -Inf]
     end
 
+    @testset "density value types" begin
+        # A prior and a likelihood of different precision give values of one
+        # type, also outside of the support of the prior:
+        posterior = PosteriorMeasure(logfuncdensity(_ -> -0.5), Uniform(0f0, 1f0))
+        @test logdensityof(posterior, 0.5f0) isa Float64
+        @test logdensityof(posterior, 2f0) === -Inf
+        @test logdensities(posterior, Float32[0.5, 2]) isa Vector{Float64}
+        @test logdensities(posterior, Float32[2, 3]) isa Vector{Float64}
+    end
+
     @testset "evaluation on a compute unit" begin
         cunit = get_compute_unit(JLArray(Float64[0]))
         obs = [0.9, 1.2, 1.4]
