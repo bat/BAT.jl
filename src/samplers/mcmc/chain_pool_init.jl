@@ -5,6 +5,10 @@
 
 MCMC chain pool initialization strategy.
 
+Generates a pool of candidate chains and selects the final chains among
+them. Chains with several walkers are initialized via
+[`MCMCRetryInit`](@ref) instead, with the settings given here.
+
 Constructors:
 
 * ```$(FUNCTIONNAME)(; fields...)```
@@ -32,6 +36,13 @@ function apply_trafo_to_init(f_transform::Function, initalg::MCMCChainPoolInit)
     )
 end
 
+_retry_init(init_alg::MCMCChainPoolInit) = MCMCRetryInit(
+    max_init_tries = maximum(init_alg.init_tries_per_chain),
+    nsteps_init = init_alg.nsteps_init,
+    initval_alg = init_alg.initval_alg,
+    strict = init_alg.strict
+)
+
 function mcmc_init!(
     samplingalg::TransformedMCMC,
     target::AbstractMeasure,
@@ -39,7 +50,10 @@ function mcmc_init!(
     callback::Function,
     context::BATContext
 )::NamedTuple{(:mcmc_states, :outputs), Tuple{Vector{MCMCState}, Vector{Vector{DensitySampleVector}}}}
-    @argcheck samplingalg.nwalkers == 1 throw(ArgumentError("Chain pool initialization is not meant for multiple walkers."))
+    # The selection by clusters of modes compares chains with a single walker:
+    if samplingalg.nwalkers > 1
+        return mcmc_init!(samplingalg, target, _retry_init(init_alg), callback, context)
+    end
 
     (;nchains, nonzero_weights) = samplingalg
 

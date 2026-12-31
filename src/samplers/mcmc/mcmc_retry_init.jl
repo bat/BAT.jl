@@ -10,7 +10,11 @@
 """
     struct MCMCRetryInit <: MCMCInitAlgorithm
 
-TODO
+MCMC initialization strategy that keeps all chains and walkers.
+
+Runs a few steps from the initial values. Walkers that are at a position
+with zero probability density afterwards start again from new initial
+values, for at most `max_init_tries` rounds.
 
 Constructors:
 

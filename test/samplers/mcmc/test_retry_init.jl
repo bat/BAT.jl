@@ -3,7 +3,7 @@
 using BAT
 using Test
 
-using Distributions, Logging, Random123
+using Distributions, IntervalSets, Logging, Random123
 
 
 mutable struct RetryInitFixture <: InitvalAlgorithm
@@ -45,4 +45,19 @@ end
 
     @test all(isfinite, result.logd)
     @test initval.calls == 2
+
+    @testset "default for several walkers" begin
+        # Chain pools are for chains with a single walker, they pass their
+        # settings on:
+        algorithm = TransformedMCMC(nchains = 2, nwalkers = 8, nsteps = 1000)
+        @test algorithm.init isa MCMCChainPoolInit
+        smplres = with_logger(NullLogger()) do
+            BAT.sample_and_verify(MvNormal([1.0, 2.0], [2.0 0.5; 0.5 1.0]), algorithm, MvNormal([1.0, 2.0], [2.0 0.5; 0.5 1.0]), BATContext(rng = Philox4x((564, 84))), max_retries = 0)
+        end
+        @test smplres.verified
+        @test length(unique((id.chainid, id.walkerid) for id in smplres.result.info)) == 2 * 8
+
+        pool_init = MCMCChainPoolInit(init_tries_per_chain = 2..5, nsteps_init = 70, initval_alg = initval, strict = false)
+        @test BAT._retry_init(pool_init) == MCMCRetryInit(5, 70, initval, false)
+    end
 end
