@@ -4,7 +4,7 @@ using Pkg, TOML
 const ROOT = dirname(@__DIR__)
 const OPTIONAL = joinpath(ROOT, "test", "optional")
 const ADAPTER = TOML.parsefile(joinpath(OPTIONAL, "importancesamplers", "Project.toml"))
-const DEV_DEPS = ("HeterogeneousComputing", "MeasureBase", "ValueShapes")
+const DEV_DEPS = ("ValueShapes",)
 
 function prepare_sources(env)
     path = joinpath(env, "Project.toml")

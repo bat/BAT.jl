@@ -88,7 +88,7 @@ Pass any SliceSampling.jl sampler through the `sampler` field. Requires the
 
 ### Importance sampling (experimental)
 
-Requires ImportanceSamplers.jl 0.0.2.
+Requires the [ImportanceSamplers](https://github.com/JuliaBayes/ImportanceSamplers.jl) Julia package to be loaded explicitly.
 The proposal below lives in BAT's default normal-transformed coordinates:
 
 ```julia
