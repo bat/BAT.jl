@@ -4,11 +4,12 @@ using Test
 using AutoDiffOperators
 using LinearAlgebra, Distributions, StatsBase, ValueShapes, Random, Random123, DensityInterface
 using UnPack, InverseFunctions
+using MeasureBase: weightedmeasure
 import ForwardDiff
 using Optim, OptimizationOptimJL, OptimizationLBFGSB
 
 @testset "mode_estimators" begin
-    prior = NamedTupleDist(
+    prior = distprod(
         x = Normal(2.0, 1.0),
         c = [4, 5],
         a = MvNormal([1.5, 0.5, 2.5], Matrix{Float32}(I, 3, 3))
@@ -35,7 +36,13 @@ using Optim, OptimizationOptimJL, OptimizationLBFGSB
     @testset "ModeAsDefined" begin
         context = BATContext(rng = Philox4x((564, 26)))
         @test @inferred(bat_findmode(prior, ModeAsDefined(), context)).result == true_mode
-        @test @inferred(bat_findmode(batmeasure(prior), ModeAsDefined(), context)).result == true_mode
+        @test @inferred(bat_findmode(MvNormal([1.5, 0.5], I(2)), ModeAsDefined(), context)).result == [1.5, 0.5]
+        @test bat_findmode(prior, context).result == true_mode
+        @test bat_findmode(distprod(c = [4, 5]), context).result == (c = [4, 5],)
+        @test bat_findmode(distprod(a = weightedmeasure(1.0, batmeasure(Normal(2.0, 1.0))), c = 4.2), context).result == (a = 2.0, c = 4.2)
+        let mixture = MixtureModel([Normal(-1.0, 0.5), Normal(2.0, 0.5)], [0.3, 0.7])
+            @test BAT.bat_default(bat_findmode, Val(:algorithm), distprod(a = mixture, b = Normal())) isa TransformedMaxDensity
+        end
         let post_modes = @inferred(bat_findmode(posterior, context)).result
             for k in keys(post_modes)
                 @test isapprox(post_modes[k], true_mode[k], atol=0.001)
@@ -85,7 +92,7 @@ using Optim, OptimizationOptimJL, OptimizationLBFGSB
         em = evalmeasure(samples, MaxDensitySearch(), context)
         mode_idx = BAT.evalinfo(em).result.mode_idx
         @test samples[mode_idx].v == mode(em)
-        @test isapprox(unshaped(mode(em), elshape(samples.v)), true_mode_flat, rtol = 0.05)
+        @test isapprox(unshaped(mode(em), varshape(samples)), true_mode_flat, rtol = 0.05)
     end
 
     @testset "Optim.jl - NelderMead" begin

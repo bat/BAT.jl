@@ -5,6 +5,10 @@
 
 MCMC chain pool initialization strategy.
 
+Generates a pool of candidate chains and selects the final chains among
+them. Chains with several walkers are initialized via
+[`MCMCRetryInit`](@ref) instead, with the settings given here.
+
 Constructors:
 
 * ```$(FUNCTIONNAME)(; fields...)```
@@ -32,14 +36,24 @@ function apply_trafo_to_init(f_transform::Function, initalg::MCMCChainPoolInit)
     )
 end
 
+_retry_init(init_alg::MCMCChainPoolInit) = MCMCRetryInit(
+    max_init_tries = maximum(init_alg.init_tries_per_chain),
+    nsteps_init = init_alg.nsteps_init,
+    initval_alg = init_alg.initval_alg,
+    strict = init_alg.strict
+)
+
 function mcmc_init!(
     samplingalg::TransformedMCMC,
-    target::BATMeasure,
+    target::AbstractMeasure,
     init_alg::MCMCChainPoolInit,
     callback::Function,
     context::BATContext
 )::NamedTuple{(:mcmc_states, :outputs), Tuple{Vector{MCMCState}, Vector{Vector{DensitySampleVector}}}}
-    @argcheck samplingalg.nwalkers == 1 throw(ArgumentError("Chain pool initialization is not meant for multiple walkers."))
+    # The selection by clusters of modes compares chains with a single walker:
+    if samplingalg.nwalkers > 1
+        return mcmc_init!(samplingalg, target, _retry_init(init_alg), callback, context)
+    end
 
     (;nchains, nonzero_weights) = samplingalg
 
@@ -50,7 +64,7 @@ function mcmc_init!(
     min_nviable::Int = minimum(init_alg.init_tries_per_chain) * nchains
     max_ncandidates::Int = maximum(init_alg.init_tries_per_chain) * nchains
 
-    rngpart = RNGPartition(get_rng(context), Base.OneTo(max_ncandidates))
+    run_context = _run_context(context)
 
     ncandidates::Int = 0
 
@@ -73,7 +87,7 @@ function mcmc_init!(
         n = min(min_nviable, max_ncandidates - ncandidates)
         @debug "Generating $n $(cycle > 1 ? "additional " : "")candidate MCMC chain state(s)."
 
-        new_mcmc_states = _gen_mcmc_states(samplingalg, target, rngpart, ncandidates .+ (one(Int64):n), initval_alg, context)
+        new_mcmc_states = _gen_mcmc_states(samplingalg, target, ncandidates .+ (one(Int64):n), initval_alg, run_context)
 
         filter!(isvalidstate, new_mcmc_states)
 

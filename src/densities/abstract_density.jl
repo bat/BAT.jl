@@ -27,13 +27,13 @@ end
 
 Constructors:
 
-* ```$(FUNCTIONNAME)(func::Function, measure::AbstractMeasure, v::Any, ret::Any)```
+* ```$(FUNCTIONNAME)(func::Function, measure, v::Any, ret::Any)```
 
 Fields:
 
 $(TYPEDFIELDS)
 """
-struct EvalException{F<:Function,D<:AbstractMeasure,V,C} <: Exception
+struct EvalException{F<:Function,D,V,C} <: Exception
     "Density evaluation function that failed."
     func::F
 
@@ -90,21 +90,17 @@ function checked_logdensityof(target, v)
         @rethrow_logged EvalException(logdensityof, target, v, err)
     end
 
-    _check_density_logval(target, v, logval)
-
-    #R = density_valtype(measure, v_shaped)
-    #return convert(R, logval)::R
-    return logval
+    return _check_density_logval(target, v, logval)
 end
 
 ZygoteRules.@adjoint checked_logdensityof(target, v) = begin
     check_variate(varshape(target), v)
-    logval, back = try
+    raw_logval, back = try
         ZygoteRules.pullback(logdensityof(target), v)
     catch err
         @rethrow_logged EvalException(logdensityof, target, v, err)
     end
-    _check_density_logval(target, v, logval)
+    logval = _check_density_logval(target, v, raw_logval)
     function eval_logval_pullback(logval::Real)
         tangents = back(logval)
         tangent = isnothing(tangents) ? nothing : first(tangents)
@@ -113,21 +109,66 @@ ZygoteRules.@adjoint checked_logdensityof(target, v) = begin
     (logval, eval_logval_pullback)
 end
 
-function _check_density_logval(target, v, logval::Real)
-    if isnan(logval) || !(logval < float(typeof(logval))(+Inf))
-        @throw_logged(EvalException(logdensityof, target, v, logval))
-    end
-    nothing
+"""
+    checked_logdensities(measure, X::AbstractVector)
+
+*BAT-internal, not part of stable public API.*
+
+Batched counterpart of [`checked_logdensityof`](@ref): evaluates the
+log-densities of `measure` over the batch of variates `X` with
+`MeasureBase.logdensities` and applies the same checks to each result.
+
+The batch is evaluated without any checks, the results are inspected
+afterwards, so the evaluation itself stays a single fusable operation.
+"""
+function checked_logdensities(target, X::AbstractVector)
+    return _check_density_logvals(target, X, _batch_logdensities(target, X))
 end
+
+# Measures evaluate the whole batch at once, other densities have no batched
+# API and are mapped over it:
+_batch_logdensities(target::AbstractMeasure, X::AbstractVector) = logdensities(target, X)
+_batch_logdensities(target, X::AbstractVector) = map(logdensityof(target), X)
+
+function _check_density_logvals(target, X, logvals::AbstractVector{<:Real})
+    any(_invalid_density_logval, logvals) || return logvals
+    cunit = get_compute_unit(logvals)
+    _is_device_unit(cunit) || return map((v, logval) -> _check_density_logval(target, v, logval), X, logvals)
+    # A batch on another compute unit costs a single synchronization as long
+    # as its values are valid. The host deals with the others:
+    return adapt(cunit, _check_density_logvals(target, adapt(Array, X), adapt(Array, logvals)))
+end
+
+function _check_density_logval(target, v, logval::RealNum)
+    invalid = _invalid_density_logval(logval)
+    invalid === false && return logval
+    # Algorithms explore the variate space, and MeasureBase's densities
+    # are NaN at non-finite variates rather than undefined. That is not a
+    # model error, such a variate simply carries no probability mass. A
+    # density of +Inf remains one, wherever it occurs:
+    massless = isnan(logval) & _nonfinite_variate(v)
+    # Traced code can't throw for a value, invalid values stay in its result:
+    invalid === true && massless === false && @throw_logged(EvalException(logdensityof, target, v, logval))
+    return ifelse(massless, log_zero_density(typeof(logval)), logval)
+end
+
+# NaN and +Inf, branch-free (comparisons with NaN are false):
+@inline _invalid_density_logval(logval::RealNum) = !(logval < float(typeof(logval))(+Inf))
+
+_nonfinite_variate(x::RealNum) = !isfinite(x)
+_nonfinite_variate(x::AbstractArray{<:RealNum}) = !all(isfinite, x)
+_nonfinite_variate(x::Union{Tuple,NamedTuple}) = mapreduce(_nonfinite_variate, |, values(x); init = false)
+_nonfinite_variate(x::ShapedAsNT) = _nonfinite_variate(unshaped(x))
+_nonfinite_variate(::Any) = false
 
 function ChainRulesCore.rrule(::typeof(_check_density_logval), target, v::Any, logval::Real)
     return _check_density_logval(target, v, logval), _check_density_logval_pullback
 end
-_check_density_logval_pullback(::Any) = (NoTangent(), NoTangent(), ZeroTangent(), ZeroTangent())
+_check_density_logval_pullback(Δ::Any) = (NoTangent(), NoTangent(), ZeroTangent(), Δ)
 
 
 
-value_for_msg(v::Real) = v
+value_for_msg(v) = v
 # Strip dual numbers to make errors more readable:
 value_for_msg(v::ForwardDiff.Dual) = ForwardDiff.value(v)
 value_for_msg(v::AbstractArray) = value_for_msg.(v)
@@ -144,7 +185,7 @@ outside of variate/parameter bounds/support.
 
 Returns an equivalent of negative infinity.
 """
-log_zero_density(T::Type{<:Real}) = float(T)(-Inf)
+log_zero_density(T::Type{<:RealNum}) = float(T)(-Inf)
 
 
 """
@@ -157,7 +198,7 @@ in respect to type `T`.
 """
 function is_log_zero end
 
-function is_log_zero(x::Real, T::Type{<:Real} = typeof(x))
+function is_log_zero(x::RealNum, T::Type{<:RealNum} = typeof(x))
     U = typeof(x)
 
     FT = float(T)
@@ -168,13 +209,13 @@ function is_log_zero(x::Real, T::Type{<:Real} = typeof(x))
     x_isneg = x < zero(x)
     x_notgt1 = !(x > log_zero_density(FT))
     x_notgt2 = !(x > log_zero_density(FU))
-    x_iseq1 = x ≈ log_zero_density(FT)
-    x_iseq2 = x ≈ log_zero_density(FU)
+    x_iseq1 = x == log_zero_density(FT)
+    x_iseq2 = x == log_zero_density(FU)
 
-    x_notnan && ((x_isinf && x_isneg) | x_notgt1 | x_notgt2 | x_iseq1 | x_iseq1)
+    x_notnan & ((x_isinf & x_isneg) | x_notgt1 | x_notgt2 | x_iseq1 | x_iseq2)
 end
 
-is_log_zero(x::Real, T::Type) = is_log_zero(x, typeof(x))
+is_log_zero(x::RealNum, T::Type) = is_log_zero(x, typeof(x))
 
 
 @inline function density_valtype(target::T, v::U) where {T,U}
@@ -188,5 +229,5 @@ function ChainRulesCore.rrule(::typeof(density_valtype), target, v)
 end
 
 
-convert_density_value(::Type{T}, dval) where {T<:Real} = convert(T, dval)::T
+convert_density_value(::Type{T}, dval) where {T<:RealNum} = convert(T, dval)::T
 convert_density_value(::Type, dval) = dval

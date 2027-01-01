@@ -15,7 +15,7 @@ likelihood = logfuncdensity(params -> begin
     return r1+r2+r3
 end)
 
-prior = BAT.NamedTupleDist(
+prior = distprod(
     a = Normal(-3, 4.5),
     b = -10..10,
     c = [-20.0..20.0, -10..10]

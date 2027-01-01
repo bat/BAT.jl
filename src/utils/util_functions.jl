@@ -4,6 +4,32 @@
 @inline nop_func(x...) = nothing
 
 
+"""
+    const BAT.RealNum = Number
+
+*BAT-internal, not part of stable public API.*
+
+Stands for `Real` in the signatures of code that also has to accept numbers
+that represent real numbers without being subtypes of `Real`, like the
+numbers of traced code.
+"""
+const RealNum = Number
+
+
+# `cond ? f_true() : f_false()` for a plain `Bool`, so the value that is not
+# selected is never computed. Other conditions (in traced code) can only
+# select between both values:
+@inline _lazy_ifelse(cond::Bool, f_true::F, f_false::G) where {F,G} = cond ? f_true() : f_false()
+@inline _lazy_ifelse(cond, f_true::F, f_false::G) where {F,G} = ifelse(cond, promote(f_true(), f_false())...)
+
+
+# Whether data on `cunit` needs code that runs on compute units other than
+# the host. Data that is independent of the compute unit, like static arrays,
+# doesn't:
+_is_device_unit(cunit::AbstractComputeUnit) = !is_host_unit(cunit)
+_is_device_unit(::ComputeUnitIndependent) = false
+
+
 struct CombinedCallback{N,Fs<:NTuple{N,Function}} <: Function
     fs::Fs
 end
@@ -50,8 +76,6 @@ combine_callbacks(f::Function, g::CombinedCallback) = CombinedCallback((f, g.fs.
 combine_callbacks(f::CombinedCallback, g::CombinedCallback) = CombinedCallback((f.fs..., g.fs...))
 
 
-
-near_neg_inf(::Type{T}) where T<:Real = T(-1E38) # Still fits into Float32
 
 isneginf(x) = isinf(x) && x < 0 
 isposinf(x) = isinf(x) && x > 0 

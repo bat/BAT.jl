@@ -31,7 +31,7 @@ full_chain = samplesof(evalmeasure(
 ))
 @test smpls.v == full_chain.v[33:end]
 
-prior = NamedTupleDist(a = Uniform(-2.0, 4.0), b = LogNormal(0.2, 0.4))
+prior = distprod(a = Uniform(-2.0, 4.0), b = LogNormal(0.2, 0.4))
 posterior = PosteriorMeasure(logfuncdensity(x -> -0.5 * (x.a - log(x.b))^2), prior)
 smpls = samplesof(evalmeasure(
     posterior,

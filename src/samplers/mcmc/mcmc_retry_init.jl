@@ -10,7 +10,11 @@
 """
     struct MCMCRetryInit <: MCMCInitAlgorithm
 
-TODO
+MCMC initialization strategy that keeps all chains and walkers.
+
+Runs a few steps from the initial values. Walkers that are at a position
+with zero probability density afterwards start again from new initial
+values, for at most `max_init_tries` rounds.
 
 Constructors:
 
@@ -47,7 +51,7 @@ end
 
 function mcmc_init!(
     samplingalg::TransformedMCMC,
-    target::BATMeasure,
+    target::AbstractMeasure,
     init_alg::MCMCRetryInit,
     callback::Function,
     context::BATContext
@@ -59,9 +63,9 @@ function mcmc_init!(
 
     initval_alg = init_alg.initval_alg
 
-    rngpart = RNGPartition(get_rng(context), Base.OneTo(nchains))
+    run_context = _run_context(context)
 
-    mcmc_states = _gen_mcmc_states(samplingalg, target, rngpart, 1:nchains, initval_alg, context)
+    mcmc_states = _gen_mcmc_states(samplingalg, target, 1:nchains, initval_alg, run_context)
     outputs = _empty_chain_outputs.(mcmc_states)
 
     next_cycle!.(mcmc_states)
@@ -86,7 +90,7 @@ function mcmc_init!(
         for i in 1:nchains
             cs = mcmc_states[i].chain_state
             unviable_walkers = findall(
-                .!isfinite.(cs.current.x.logd) .|
+                .!isfinite.(adapt(Array, cs.current.x.logd)) .|
                 (isempty.(outputs[i]) .&& (sum.(getproperty.(outputs[i], :weight)) .< 1))
             )
 
@@ -95,19 +99,19 @@ function mcmc_init!(
                 cycle >= init_alg.max_init_tries && continue
 
                 @debug "Rerolling starting positions for $(length(unviable_walkers)) walkers in chain $i."
-                retry_rngpart = RNGPartition(
-                    AbstractRNG(rngpart, i), Base.OneTo(init_alg.max_init_tries)
-                )
-                walker_rngpart = RNGPartition(
-                    AbstractRNG(retry_rngpart, cycle), Base.OneTo(samplingalg.nwalkers)
-                )
-                new_v_init = map(unviable_walkers) do walker
-                    new_context = set_rng(context, AbstractRNG(walker_rngpart, walker))
+                chain_context = get_context(cs)
+                reroll_rng = subrng(get_rng(chain_context), :reroll, cycle)
+                new_v_init = VectorOfSimilarVectors(map(unviable_walkers) do walker
+                    new_context = set_rng(chain_context, _walker_rng(reroll_rng, cs.current.x.info[walker]))
                     bat_initval(target, initval_alg, new_context).result
+                end)
+                cunit = get_compute_unit(chain_context)
+                if !is_host_unit(cunit)
+                    new_v_init = _device_batch(cunit, get_precision(chain_context), new_v_init)
                 end
-                new_logd = BAT.checked_logdensityof.(mcmc_target(cs), new_v_init)
+                new_logd = checked_logdensities(mcmc_target(cs), new_v_init)
                 foreach(empty!, view(outputs[i], unviable_walkers))
-                cs.current.x.v[unviable_walkers] .= new_v_init
+                flatview(cs.current.x.v)[:, unviable_walkers] .= flatview(new_v_init)
                 cs.current.x.logd[unviable_walkers] .= new_logd
                 cs.current.x.weight[unviable_walkers] .= 0
                 # Bring the z-side representation back in sync with the

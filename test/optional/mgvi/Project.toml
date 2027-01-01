@@ -10,3 +10,4 @@ MGVI = "0.6"
 
 [sources]
 BAT = {path = "../../.."}
+MGVI = {rev = "f023cfa3a29836675d01a28acda6fea884ba59a5", url = "https://github.com/JuliaBayes/MGVI.jl"}

@@ -17,8 +17,7 @@ Random.rand(::_ThirdFloatRNG, ::Random.SamplerTrivial{Random.CloseOpen01{Float64
 
 @testset "density_sample_measure" begin
     context = BATContext(rng = StableRNG(564001))
-    dist = NamedTupleDist(a = Normal(2, 1), b = Weibull())
-    m = batmeasure(dist)
+    m = distprod(a = Normal(2, 1), b = Weibull())
 
     n = 100
     smpls = BAT.samplesof(evalmeasure(m, IIDSampling(nsamples = n), context))
